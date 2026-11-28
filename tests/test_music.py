@@ -287,8 +287,9 @@ def test_lyrics_callback_regex_and_restart_metadata(tmp_path):
             assert "ly" in DELIVERED_ACTIONS
             data = [b.callback_data for row in kb.delivered_kb("sid", lyrics=True).inline_keyboard for b in row]
             assert "ly:sid" in data and all(len(d.encode()) <= 64 for d in data)
-            source = (Path(__file__).parents[1] / "bot/tg/handlers_download.py").read_text(encoding="utf-8")
-            regex = re.search(r'filters.regex\(r"(\^\(v\|.*?)"', source)[1]
+            from bot.tg.handlers_download import CHOICE_CALLBACK_RE
+
+            regex = CHOICE_CALLBACK_RE
             assert all(re.match(regex, d) for d in data if d != "ls")
         finally:
             await db.close()

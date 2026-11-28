@@ -31,6 +31,7 @@ from .handlers_download import DownloadFlow
 from .i18n import _, _f, set_lang
 from .navigation import help_kb, match_label, reply_keyboard
 from .pipeline import Req, Session, access_lost
+from .site_defaults import choice_label, site_name
 from .util import BLOCKED_ERRORS, b64_decode, b64_encode, extract_urls, normalize_url, trim
 
 log = logging.getLogger(__name__)
@@ -52,6 +53,25 @@ def settings_view(ctx: Ctx, user: UserCtx) -> tuple[str, Any]:
         texts.settings_text(user.plan.name, user.plan.max_height),
         kb.settings_kb(user.settings, eff, user.lang, ctx.cfg.languages),
     )
+
+
+def site_defaults_view(ctx: Ctx, user: UserCtx) -> tuple[str, Any]:
+    defaults = user.settings.site_defaults
+    sites = sorted(defaults)
+    sid = ctx.sessions.put(Session(user.id, "", extra=sites))
+    rows = [
+        [
+            kb.Btn(
+                _f("Reset {site} · {choice}", site=site_name(site), choice=choice_label(defaults[site])),
+                callback_data=f"st:site-reset:{sid}:{index}",
+            )
+        ]
+        for index, site in enumerate(sites)
+    ]
+    if sites:
+        rows.append([kb.Btn(_("Reset all site defaults"), callback_data="st:site-clear")])
+    rows.append([kb.Btn(_("« Back"), callback_data="st:open")])
+    return (_("🌐 Site defaults") if sites else _("No site defaults set."), kb.Markup(rows))
 
 
 def deep_link_payload(ctx: Ctx, user_id: int, url: str) -> str:
@@ -263,6 +283,23 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
         view: tuple[str, Any] | None = None
         if action == "open":
             view = settings_view(ctx, user)
+        elif action in ("sites", "site-reset", "site-clear"):
+            if not s.advanced or access_lost(ctx, user):
+                await q.answer()
+                return
+            if action == "site-reset":
+                selection = flow.get_session(parts[2], user.id) if len(parts) == 4 else None
+                if selection is None or not isinstance(selection.extra, list) or not parts[3].isdigit():
+                    await q.answer(_(texts.SESSION_EXPIRED))
+                    return
+                index = int(parts[3])
+                if index < len(selection.extra):
+                    s.site_defaults.pop(selection.extra[index], None)
+                    await ctx.save_settings(user)
+            elif action == "site-clear":
+                s.site_defaults.clear()
+                await ctx.save_settings(user)
+            view = site_defaults_view(ctx, user)
         elif action == "keyboard":
             s.keyboard = not s.keyboard
         elif action == "target":
@@ -320,7 +357,7 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
         else:
             await q.answer()
             return
-        if action not in ("open", "q", "lang", "target"):
+        if action not in ("open", "q", "lang", "target", "sites", "site-reset", "site-clear"):
             await ctx.save_settings(user)
         if action in ("setl", "keyboard"):
             note = (

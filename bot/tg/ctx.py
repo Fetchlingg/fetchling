@@ -8,7 +8,7 @@ import time
 import traceback
 from collections import deque
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Coroutine, TypeVar
 
@@ -20,6 +20,7 @@ from . import keyboards as kb
 from . import texts
 from .i18n import _, pick_lang, set_lang, use_lang
 from .jobs import PRIORITY_GRANTED, PRIORITY_NONE, PRIORITY_OWNER, Inflight, Job, Scheduler, SessionStore, UserJobs
+from .site_defaults import load_defaults
 from .util import BLOCKED_ERRORS, with_flood_retry
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -121,6 +122,8 @@ class UserSettings:
     audio_lang: str = ""  # preferred dubbed audio language, "" = the original
     sub_langs: str = ""  # subtitle languages, "" = English + the original
 
+    site_defaults: dict[str, str] = field(default_factory=dict)
+
     @classmethod
     def from_dict(cls, data: dict | None) -> "UserSettings":
         d = data or {}
@@ -140,6 +143,7 @@ class UserSettings:
         s.codec = d.get("codec") if d.get("codec") in kb.CODECS else ""
         s.audio_lang = d.get("audio_lang") if d.get("audio_lang") in kb.AUDIO_LANGS else ""
         s.sub_langs = d.get("sub_langs") if d.get("sub_langs") in kb.SUB_LANGS else ""
+        s.site_defaults = load_defaults(d.get("site_defaults"))
         return s
 
     def to_dict(self) -> dict:
@@ -157,6 +161,7 @@ class UserSettings:
             "codec": self.codec,
             "audio_lang": self.audio_lang,
             "sub_langs": self.sub_langs,
+            "site_defaults": self.site_defaults.copy(),
         }
 
     def effective_quality(self, plan: Plan) -> int:

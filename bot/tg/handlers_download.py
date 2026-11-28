@@ -31,6 +31,7 @@ from .pipeline import (
     is_audio_only,
     spotify_meta,
 )
+from .site_defaults import SITE_CHOICES, SITE_LIMIT, site_key
 from .util import (
     BLOCKED_ERRORS,
     MAX_URLS_PER_MESSAGE,
@@ -47,6 +48,9 @@ log = logging.getLogger(__name__)
 
 STANDARD_HEIGHTS = (2160, 1440, 1080, 720, 480, 360, 240, 144)
 CARD_SESSION = "card"
+CHOICE_CALLBACK_RE = (
+    r"^(v|m|a|q|b|k|ly|id|sd|r|rf|pl|ps|pt|pa|pg|pf|pk|s|ch|ct|cd|cs|tr|tl|ts|tx|lw|mo|ds|ln|fl|fi|al|sa|mk):"
+)
 
 
 def _streamable(url: str) -> bool:
@@ -83,6 +87,7 @@ DELIVERED_ACTIONS = frozenset(
         "tl",
         "tx",
         "mo",
+        "ds",
         "ln",
         "fl",
         "fi",
@@ -202,14 +207,23 @@ class DownloadFlow:
                 await ctx.send_error(chat_id, exc.code, reply_to=reply_to)
                 return
             digest = extra_digest(normalized)
+        default = ""
+        music = youtubemusic.is_music_url(norm)
+        defaults = getattr(user.settings, "site_defaults", {})
+        if defaults and user.settings.advanced and not section and not extra_args:
+            base = await self.pipe.resolve_base(norm) if not music else ""
+            default = defaults.get(site_key(norm, base or ""), "")
+            if access_lost(ctx, user):
+                return
+        kind = default if default in ("audio", "video") else ("audio" if music else "video")
         try:
-            choice = self.pipe.make_choice(
-                user, kind="audio" if youtubemusic.is_music_url(norm) else "video", section=section, extra=digest
-            )
+            choice = self.pipe.make_choice(user, kind=kind, section=section, extra=digest)
         except ValueError:
             await ctx.send_error(chat_id, "bad_args", reply_to=reply_to)
             return
-        if user.settings.mode == "ask" and not section and not extra_args and not youtubemusic.is_music_url(norm):
+        if default == "ask" or (
+            not default and user.settings.mode == "ask" and not section and not extra_args and not music
+        ):
             await self.ask_card(user, chat_id, norm, reply_to)
             return
         await self.pipe.request(Req(user, chat_id, norm, choice, reply_to, None, extra_opts))
@@ -556,6 +570,12 @@ class DownloadFlow:
                     msg.chat.id, _("📝 Lyrics are unavailable right now. Please try again later."), None, msg.id
                 )
 
+    async def default_site(self, user: UserCtx, sess: Session) -> str:
+        if not user.settings.advanced or not sess.url or sess.extra == CARD_SESSION:
+            return ""
+        extractor = sess.info.extractor if sess.info is not None else await self.pipe.resolve_base(sess.url)
+        return site_key(sess.url, extractor or "") if not access_lost(self.ctx, user) else ""
+
     async def start_choice(
         self,
         user: UserCtx,
@@ -820,11 +840,7 @@ def register_download_handlers(app: Client, ctx: Ctx, flow: DownloadFlow | None 
         ok = ctx.user_jobs.cancel(q.data[2:], user.id)
         await q.answer(_(texts.CANCELLING) if ok else _(texts.NO_ACTIVE_JOBS))
 
-    @app.on_callback_query(
-        filters.regex(
-            r"^(v|m|a|q|b|k|ly|id|sd|r|rf|pl|ps|pt|pa|pg|pf|pk|s|ch|ct|cd|cs|tr|tl|ts|tx|lw|mo|ln|fl|fi|al|sa|mk):"
-        )
-    )
+    @app.on_callback_query(filters.regex(CHOICE_CALLBACK_RE))
     async def choice_cb(client: Client, q: CallbackQuery) -> None:
         user = await ctx.gate(q.from_user, q)
         if user is None:
@@ -896,7 +912,26 @@ def register_download_handlers(app: Client, ctx: Ctx, flow: DownloadFlow | None 
                         chapters=feats.get("chapters", False),
                         transcript=feats.get("transcript", False),
                         video=sess.kind != "audio",
+                        site=await flow.default_site(user, sess),
                     ),
+                )
+            elif action == "ds":
+                site = await flow.default_site(user, sess)
+                if not site:
+                    await q.answer(_(texts.SESSION_EXPIRED), show_alert=True)
+                    return
+                defaults = user.settings.site_defaults
+                if len(parts) == 3 and parts[2] in SITE_CHOICES:
+                    if site not in defaults and len(defaults) >= SITE_LIMIT:
+                        await q.answer(_("Reset a site default in Settings first."), show_alert=True)
+                        return
+                    defaults[site] = parts[2]
+                    await ctx.save_settings(user)
+                    await q.answer(_("Site default saved."))
+                else:
+                    await q.answer()
+                await ctx.client.edit_message_reply_markup(
+                    msg.chat.id, msg.id, reply_markup=kb.site_choices_kb(sid, defaults.get(site, ""))
                 )
             elif action in ("ln", "fl", "fi", "al", "sa", "mk"):
                 await flow.extras_callback(q, user, sid, sess, msg, action, parts[2:])

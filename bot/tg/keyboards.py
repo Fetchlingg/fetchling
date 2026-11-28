@@ -28,6 +28,7 @@ from pyrogram.types import InlineKeyboardMarkup as Markup
 
 from . import texts
 from .i18n import LANG_NAMES, _, _f
+from .site_defaults import SITE_CHOICES, choice_label, site_name
 from .util import fmt_size, trim
 
 AUDIO_FORMATS = ("m4a", "mp3", "opus", "flac")
@@ -89,15 +90,27 @@ def delivered_kb(
     return Markup(rows)
 
 
-def more_kb(sid: str, *, chapters: bool = False, transcript: bool = False, video: bool = True) -> Markup:
+def more_kb(
+    sid: str, *, chapters: bool = False, transcript: bool = False, video: bool = True, site: str = ""
+) -> Markup:
     rows = [[Btn(_("✂️ Clip"), callback_data=f"k:{sid}"), Btn(_("🎧 Identify song"), callback_data=f"id:{sid}")]]
     feature_rows(rows, sid, chapters, transcript)
     if video:
         rows.append(
             [Btn(_("🔗 Stream link"), callback_data=f"ln:{sid}"), Btn(_("📋 All formats"), callback_data=f"fl:{sid}:0")]
         )
+    if site:
+        rows.append([Btn(_f("⭐ Defaults for {site}", site=site_name(site)), callback_data=f"ds:{sid}")])
     rows.append([Btn(_("« Back"), callback_data=f"b:{sid}")])
     return Markup(rows)
+
+
+def site_choices_kb(sid: str, current: str) -> Markup:
+    rows = [
+        [Btn(("✓ " if current == choice else "") + choice_label(choice), callback_data=f"ds:{sid}:{choice}")]
+        for choice in SITE_CHOICES
+    ]
+    return Markup(rows + [[Btn(_("« Back"), callback_data=f"mo:{sid}")]])
 
 
 def audio_lang_kb(sid: str, langs: list[dict], current: str) -> Markup:
@@ -411,6 +424,9 @@ def settings_kb(s: Any, effective_quality: int, lang: str = "en", languages: tup
                     callback_data="st:target",
                 )
             ]
+        )
+        rows.append(
+            [Btn(_f("🌐 Site defaults ({n})", n=len(getattr(s, "site_defaults", {}))), callback_data="st:sites")]
         )
     rows.append(menu_row())
     return Markup(rows)
