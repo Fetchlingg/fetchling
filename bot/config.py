@@ -63,7 +63,7 @@ class Settings:
 
     # languages offered on this bot (first = default when the user's Telegram language isn't offered)
     languages: tuple[str, ...] = ("en", "nl")
-    wait_sticker_pack: str = ""     # sticker pack short name for the "working on it" sticker, "" = off
+    wait_sticker_pack: str = "UtyaDuck"   # sticker pack for the "working on it" sticker, "" = off
 
     # channel / playlist subscriptions (/following)
     subs_enabled: bool = True
@@ -298,7 +298,8 @@ def _build(base_dir: Path) -> Settings:
         base_dir=base_dir,
         home_dir=home_dir,
         brand=_raw("BRAND_NAME") or "Fetchling",
-        wait_sticker_pack=(_raw("WAIT_STICKER_PACK") or "").strip(),
+        wait_sticker_pack=("" if (_raw("WAIT_STICKER_PACK") or "").strip().lower() in ("off", "none", "0")
+                           else ((_raw("WAIT_STICKER_PACK") or "").strip() or "UtyaDuck")),
         bot_token=_raw("BOT_TOKEN") or "",
         api_id=_int("API_ID", 0),
         api_hash=_raw("API_HASH") or "",

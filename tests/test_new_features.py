@@ -206,3 +206,12 @@ def test_fast_event_loop_can_be_turned_off(monkeypatch):
     from bot import __main__ as m
     monkeypatch.setenv("FETCHLING_NO_UVLOOP", "1")
     assert m._fast_event_loop() is None
+
+
+# ---------------------------------------------------------------- wait sticker
+
+def test_wait_sticker_picks_the_utyaduck_folder_duck():
+    from bot.tg.wait_sticker import PACK, pick_document
+    assert PACK == "UtyaDuck"
+    assert pick_document([("🦆", [1, 2]), ("📁", [2]), ("🐘", [2])]) == 2
+    assert pick_document([("🙂", [1])]) is None
