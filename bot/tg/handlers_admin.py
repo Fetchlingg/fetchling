@@ -19,7 +19,6 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
-import sys
 import time
 from collections import deque
 from typing import Any
@@ -29,15 +28,15 @@ from pyrogram.types import CallbackQuery, Message
 
 from .. import photos
 from ..cookies import MAX_UPLOAD_BYTES
+from ..updater import update_downloaders
 from . import keyboards as kb
 from . import texts
 from .ctx import Ctx
-from .i18n import use_lang
+from .i18n import _, _f, use_lang
 from .util import esc, extract_urls, fmt_date, fmt_duration_words, normalize_url
 
 log = logging.getLogger(__name__)
 
-PIP_TARGETS = ["yt-dlp[default,curl-cffi]", "bgutil-ytdlp-pot-provider", "gallery-dl"]
 FOREVER_DAYS = 36500
 MAX_GRANT_DAYS = 3650
 
@@ -116,33 +115,6 @@ async def admin_panel(ctx: Ctx) -> str:
         ctx.user_jobs.count(),
         uptime(ctx),
     )
-
-
-async def pip_upgrade() -> tuple[bool, str]:
-    proc = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-m",
-        "pip",
-        "install",
-        "-U",
-        *PIP_TARGETS,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
-    )
-    out, _ = await proc.communicate()
-    return proc.returncode == 0, out.decode(errors="replace")[-600:]
-
-
-async def installed_ytdlp_version() -> str:
-    proc = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-c",
-        "import yt_dlp.version as v; print(v.__version__)",
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL,
-    )
-    out, _ = await proc.communicate()
-    return out.decode().strip() or "?"
 
 
 # --------------------------------------------------------------------------- access
@@ -234,6 +206,7 @@ async def users_text(ctx: Ctx) -> str:
 
 def register_admin_handlers(app: Client, ctx: Ctx) -> None:
     ids = ctx.cfg.admin_ids
+    update_lock = asyncio.Lock()
     is_admin = filters.create(
         lambda _, __, u: bool(getattr(u, "from_user", None)) and u.from_user.id in ids, name="IsOwner"
     )
@@ -342,31 +315,38 @@ def register_admin_handlers(app: Client, ctx: Ctx) -> None:
     # ---- update / health / backup / logs -----------------------------------------------------------
     @app.on_message(private_admin & filters.command("update"))
     async def update_cmd(client: Client, m: Message) -> None:
-        ctx.spawn(do_update(m.chat.id), "update")
+        user = await ctx.load_user(m.from_user)
+        with use_lang(user.lang):
+            ctx.spawn(do_update(m.chat.id), "update")
 
     async def do_update(chat_id: int) -> None:
-        old = ctx.downloader.version
-        status = await ctx.send(chat_id, f"⬆️ Updating yt-dlp (current <code>{esc(old)}</code>)…")
-        ok, tail = await pip_upgrade()
-        sid = getattr(status, "id", None)
-        if not ok:
-            log.error("pip upgrade failed: %s", tail)
-            if sid:
-                await ctx.edit(chat_id, sid, "❌ Update failed. Details are in the log (/logs).")
+        if update_lock.locked() or ctx.restart_requested.is_set():
+            await ctx.send(chat_id, _("An update or restart is already in progress."))
             return
-        new = await installed_ytdlp_version()
-        if new == old and "Successfully installed" not in tail:
-            if sid:
-                await ctx.edit(chat_id, sid, f"✅ yt-dlp <code>{esc(old)}</code> is already the newest version.")
-            return
-        text = (
-            f"✅ yt-dlp <code>{esc(old)}</code> → <code>{esc(new)}</code>\n"
-            if new != old
-            else "✅ Helper packages updated.\n"
-        ) + "♻️ Restarting once running downloads are finished…"
-        if sid:
-            await ctx.edit(chat_id, sid, text)
-        ctx.restart_requested.set()
+        async with update_lock:
+            status = await ctx.send(chat_id, _("⬆️ Checking for downloader updates…"))
+            result = await update_downloaders()
+            if result.status == "changed":
+                text = _f(
+                    "✅ yt-dlp {yt} · gallery-dl {gallery}\n♻️ Restarting after running downloads finish.",
+                    yt=esc(result.after["yt-dlp"]),
+                    gallery=esc(result.after["gallery-dl"]),
+                )
+            elif result.status == "current":
+                text = _("✅ The downloaders are up to date.")
+            elif result.status == "restored":
+                text = _("⚠️ The update failed. I restored the previous downloader versions.")
+            elif result.status == "prepare_failed":
+                text = _("❌ I couldn't save a copy of the current versions. The update was skipped.")
+            else:
+                text = _(
+                    "❌ The update failed and I couldn't restore the previous versions. Fix them before restarting."
+                )
+                log.error("downloader update rollback failed")
+            if not status or not await ctx.edit(chat_id, status.id, text):
+                await ctx.send(chat_id, text)
+            if result.status == "changed":
+                ctx.restart_requested.set()
 
     @app.on_message(private_admin & filters.command("health"))
     async def health_cmd(client: Client, m: Message) -> None:

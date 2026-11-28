@@ -1,0 +1,77 @@
+import asyncio
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock
+
+import pytest
+from conftest import App
+
+from bot import updater
+from bot.tg import handlers_admin
+
+
+@pytest.mark.asyncio
+async def test_update_smoke_runs_in_a_fresh_offline_process():
+    assert await updater.smoke_test(gallery=False)
+
+
+@pytest.mark.asyncio
+async def test_failed_smoke_reinstalls_pins_from_saved_wheels(monkeypatch):
+    before = {"yt-dlp": "1.2", "gallery-dl": "1.3"}
+    versions = dict(before)
+
+    async def pip(*args):
+        if "--upgrade" in args:
+            versions.update({"yt-dlp": "2.0", "gallery-dl": "2.1", "bgutil-ytdlp-pot-provider": "2.2"})
+        elif args[0] == "uninstall":
+            versions.pop("bgutil-ytdlp-pot-provider")
+        elif "--force-reinstall" in args:
+            versions.update(before)
+        return True
+
+    commands = AsyncMock(side_effect=pip)
+    monkeypatch.setattr(updater, "installed_versions", lambda: dict(versions))
+    monkeypatch.setattr(updater, "_pip", commands)
+    monkeypatch.setattr(updater, "smoke_test", AsyncMock(side_effect=[False, True]))
+    result = await updater.update_downloaders()
+    assert result == updater.Update("restored", before, before)
+    download, upgrade, uninstall, rollback = [call.args for call in commands.await_args_list]
+    assert download[0] == "download" and "--no-deps" in download
+    assert upgrade[:2] == ("install", "--upgrade")
+    assert uninstall == ("uninstall", "-y", "bgutil-ytdlp-pot-provider")
+    assert "--no-index" in rollback
+    assert rollback[rollback.index("--find-links") + 1] == download[download.index("--dest") + 1]
+    assert rollback[-2:] == ("yt-dlp==1.2", "gallery-dl==1.3")
+
+
+@pytest.mark.asyncio
+async def test_update_stops_before_pip_install_when_copy_fails(monkeypatch):
+    monkeypatch.setattr(updater, "installed_versions", lambda: {"yt-dlp": "1.2"})
+    pip = AsyncMock(return_value=False)
+    monkeypatch.setattr(updater, "_pip", pip)
+    assert (await updater.update_downloaders()).status == "prepare_failed"
+    assert pip.await_count == 1 and pip.await_args.args[0] == "download"
+
+
+@pytest.mark.parametrize("status", ["changed", "current", "restored", "restore_failed", "prepare_failed"])
+@pytest.mark.asyncio
+async def test_update_handler_only_restarts_after_a_checked_upgrade(monkeypatch, status):
+    tasks = []
+    ctx = NS(
+        cfg=NS(admin_ids={5}),
+        restart_requested=asyncio.Event(),
+        load_user=AsyncMock(return_value=NS(lang="en")),
+        send=AsyncMock(return_value=NS(id=10)),
+        edit=AsyncMock(return_value=True),
+        spawn=lambda coro, _: tasks.append(asyncio.create_task(coro)),
+    )
+    before = {"yt-dlp": "1.0", "gallery-dl": "1.0"}
+    after = {"yt-dlp": "2.0", "gallery-dl": "2.0"}
+    monkeypatch.setattr(
+        handlers_admin, "update_downloaders", AsyncMock(return_value=updater.Update(status, before, after))
+    )
+    app = App()
+    handlers_admin.register_admin_handlers(app, ctx)
+    await app.handlers["update_cmd"](app, NS(chat=NS(id=5), from_user=NS(id=5)))
+    await tasks[0]
+    assert ctx.restart_requested.is_set() == (status == "changed")
+    ctx.edit.assert_awaited_once()
