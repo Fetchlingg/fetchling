@@ -184,7 +184,7 @@ def test_explicit_clip_replies_correct_ranges_and_keep_the_media_binding():
         u = user()
         u.settings = UserSettings()
         u.plan.max_height = 99999
-        cfg = NS(max_concurrent_jobs=1, flood_ungranted=3, flood_window=10, log_chat_id=None)
+        cfg = NS(max_concurrent_jobs=1, flood_ungranted=3, flood_window=10)
         ctx = Ctx(cfg, None, None, None)
         ctx.gate = AsyncMock(return_value=u)
         ctx.send = AsyncMock(side_effect=[NS(id=20), NS(id=30), None, None])

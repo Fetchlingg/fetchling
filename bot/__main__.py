@@ -123,11 +123,6 @@ async def amain() -> None:
     try:
         await tgapp.start()
         background.append(asyncio.create_task(cleanup_loop(ctx), name="cleanup"))
-        if cfg.log_chat_id:
-            try:
-                await tgapp.client.send_message(cfg.log_chat_id, f"✅ Bot started (yt-dlp {downloader.version})")
-            except Exception:  # noqa: BLE001
-                log.warning("could not send startup notice to log chat", exc_info=True)
         log.info("bot is up (yt-dlp %s)", downloader.version)
         stop_signal = asyncio.create_task(idle())
         update_ready = asyncio.create_task(ctx.restart_requested.wait())

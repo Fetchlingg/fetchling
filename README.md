@@ -58,7 +58,7 @@ Keep the token and hash secret. Anyone who has them can control your bot.
 
 ## Install
 
-Pick **one** of the three ways.
+Pick **one** of the two ways.
 
 ### Option A: Windows (double-click)
 
@@ -86,19 +86,6 @@ Logs: `journalctl -u fetchling -f`. Restart: `sudo systemctl restart fetchling`.
 
 Want Office documents (Word/Excel/PowerPoint → PDF etc.)? Use
 `sudo bash install-service.sh --office`. It installs LibreOffice in a locked-down sandbox.
-
-### Option C: Docker
-
-```sh
-git clone https://github.com/YOUR_GITHUB_NAME/fetchling.git   # use this repository's address
-cd fetchling
-[ -e .env ] || install -m 600 .env.example .env   # private copy (kept if it exists); fill in the four values
-docker compose up -d --build
-docker compose logs -f bot
-```
-
-Everything the bot stores lives in the Docker volume `fetchling-data`. Add cookies by sending the file
-to the bot with the caption `/cookies`. Office conversions and the cobalt fallback are not available in Docker.
 
 ---
 
@@ -172,17 +159,15 @@ All settings live in `.env`, and every line is explained in [`.env.example`](.en
   `WHISPER_MODEL=base` (no key, slower).
 - **Limits**: `DAILY_LIMIT`, `MAX_FILESIZE_MB`, `MAX_JOBS_PER_USER`, budgets for the AI features.
 - **Proxies**: `PROXY`, `YOUTUBE_PROXY`, `FALLBACK_PROXY`.
-- **A fresh IP for every download**: list several proxies in `PROXY_POOL` and each download takes the next
-  one. Free option: Cloudflare WARP, `docker compose --profile warp up -d` starts two WARP proxies (see
-  `docker-compose.yml`), then set `PROXY_POOL=socks5://warp1:1080,socks5://warp2:1080`.
+- **A different IP for each download**: list several proxies in `PROXY_POOL` and each download takes the
+  next one.
 - **Groups**: add the bot to a group and put the group's id in `ALLOWED_GROUPS`. It only answers links from
   you and people you `/grant`; everyone else is ignored.
 - **Must-join channel**: set `JOIN_CHANNEL=@yourchannel` (the bot must be an admin there). People have to
   join before they can use the bot.
 - **Backups** (off by default): set `BACKUP_HOURS` to send yourself a copy of the database every N hours, e.g. `48` = every 2 days. The copy includes who has access, follows and download history; tell the people you grant.
 - **cobalt fallback** for stubborn TikTok/Instagram/X posts: [`tools/cobalt/README.md`](tools/cobalt/README.md).
-- **Extra yt-dlp options**: copy `ytdlp.json.example` to `ytdlp.json` (Docker: also uncomment its line in
-  `docker-compose.yml`).
+- **Extra yt-dlp options**: copy `ytdlp.json.example` to `ytdlp.json`.
 
 Restart the bot after editing `.env`.
 
@@ -193,7 +178,6 @@ Restart the bot after editing `.env`.
 - From Telegram: send `/update` (updates yt-dlp, gallery-dl and the YouTube PO-token plugin, then restarts).
 - Windows: run `update.bat`, then restart `run.bat`.
 - Linux: `git pull && .venv/bin/pip install -U -r requirements.txt && sudo systemctl restart fetchling`
-- Docker: `git pull && docker compose up -d --build`
 
 YouTube changes often. If downloads break, update first.
 
@@ -222,7 +206,7 @@ link-local addresses. The only exceptions are the services you set in `.env` (`P
 The helper programs it starts (aria2c, ffmpeg) and its browser-imitating HTTP client open their own
 connections, which that check can't see. The Linux service blocks private network ranges for those at the
 system level, but still allows localhost, so don't run other unprotected services on localhost of the bot's
-server. On Windows or Docker there is no system-level block: only `/grant` people you trust.
+server. On Windows there is no system-level block: only `/grant` people you trust.
 
 ---
 

@@ -46,7 +46,6 @@ Validate before continuing (check `.env` with a script that prints only OK/not O
 |---|---|
 | Windows PC | `setup.ps1` + `run.bat` |
 | Linux (Ubuntu/Debian) with sudo | `setup.sh` + `install-service.sh` (recommended for 24/7) |
-| Docker is installed and the human prefers it | `docker compose` |
 
 If unsure, ask the human which machine should run the bot. It must stay on for the bot to work.
 
@@ -63,11 +62,6 @@ This creates `.venv`, downloads ffmpeg/Deno/bgutil-pot into `bin\`, and creates 
 **Linux**
 ```sh
 bash setup.sh
-```
-
-**Docker**
-```sh
-[ -e .env ] || install -m 600 .env.example .env
 ```
 
 ## Step 4: Fill in `.env`
@@ -101,12 +95,6 @@ timeout 60 .venv/bin/python -m bot     # look for a successful start, no "Missin
 sudo bash install-service.sh
 systemctl is-active fetchling          # expect: active
 journalctl -u fetchling -n 50 --no-pager
-```
-
-**Docker**:
-```sh
-docker compose up -d --build
-docker compose logs --tail 50 bot
 ```
 
 Healthy signs in the log: no traceback, no `Invalid setting` / `Missing required setting`, and the line

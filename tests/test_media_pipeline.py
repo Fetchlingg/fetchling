@@ -761,7 +761,7 @@ def test_shutdown_is_bounded_with_a_retained_worker(tmp_path, monkeypatch):
 
     async def go():
         ctx = make_ctx(restart_wait_seconds=0, downloads_dir=tmp_path / "jobs", data_dir=tmp_path,
-                       cookies_dir=tmp_path / "unused", log_chat_id=None)
+                       cookies_dir=tmp_path / "unused")
         ctx.db = SimpleNamespace(connect=AsyncMock(), close=AsyncMock())
         ctx.downloader = SimpleNamespace(version="test", close=Mock())
         worker_started = asyncio.Event()

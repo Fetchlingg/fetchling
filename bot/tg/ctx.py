@@ -17,11 +17,10 @@ from pyrogram.types import LinkPreviewOptions, ReplyParameters
 
 from ..errors import UserFacingError
 from . import keyboards as kb
-from ..redact import redact_urls
 from . import texts
 from .i18n import _, pick_lang, set_lang, use_lang
 from .jobs import PRIORITY_GRANTED, PRIORITY_NONE, PRIORITY_OWNER, Inflight, Job, Scheduler, SessionStore, UserJobs
-from .util import BLOCKED_ERRORS, esc, with_flood_retry
+from .util import BLOCKED_ERRORS, with_flood_retry
 
 if TYPE_CHECKING:  # pragma: no cover
     from pyrogram import Client
@@ -168,7 +167,7 @@ class FloodGuard:
 # --------------------------------------------------------------------------- error reporting
 
 class ErrorReporter:
-    """Log unexpected exceptions and alert cfg.log_chat_id (1 alert per error signature per 60 s)."""
+    """Log unexpected exceptions (they show up in /logs). Nothing is posted to any chat."""
 
     def __init__(self, ctx: "Ctx") -> None:
         self._ctx = ctx
@@ -181,22 +180,7 @@ class ErrorReporter:
         return f"{type(exc).__name__}@{where}"
 
     async def report(self, exc: BaseException, where: str = "") -> None:
-        log.error("unexpected error in %s", where or "handler", exc_info=exc)
-        chat = self._ctx.cfg.log_chat_id
-        client = self._ctx.client
-        if not chat or client is None:
-            return
-        sig = self.signature(exc)
-        now = time.monotonic()
-        if now - self._last.get(sig, -1e9) < 60:
-            return
-        self._last[sig] = now
-        tail = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)[-4:])[-1500:]
-        text = redact_urls(f"⚠️ <b>Error</b> {esc(where)}\n<code>{esc(sig)}</code>\n<pre>{esc(tail)}</pre>")
-        try:
-            await client.send_message(chat, text)
-        except Exception:  # noqa: BLE001
-            log.debug("alert delivery failed", exc_info=True)
+        log.error("unexpected error in %s (%s)", where or "handler", self.signature(exc), exc_info=exc)
 
 
 # --------------------------------------------------------------------------- context
@@ -531,5 +515,5 @@ class Ctx:
         return await self.load_user(_U())
 
     def admin_targets(self) -> list[int]:
-        """Where owner alerts go: the log chat if configured, else the owner's private chat."""
-        return [self.cfg.log_chat_id] if self.cfg.log_chat_id else sorted(self.cfg.admin_ids)
+        """Where owner alerts go: the owner's private chat."""
+        return sorted(self.cfg.admin_ids)

@@ -1,7 +1,7 @@
 """Health monitor, database backups and idle restarts.
 
-Every few minutes the monitor looks at the last hour of downloads and tells the owner (LOG_CHAT_ID, else the
-owner's private chat) when something needs attention:
+Every few minutes the monitor looks at the last hour of downloads and tells the owner (in their
+private chat) when something needs attention:
 
 * a site starts failing (>= 3 failed attempts and >= 50 % of attempts in the last hour, server-side errors
   only: "the site blocked us", timeouts, broken extractor... not user mistakes like private videos).

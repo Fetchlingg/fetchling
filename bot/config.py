@@ -32,7 +32,6 @@ class Settings:
     api_id: int
     api_hash: str
     owner_id: int                  # the only person who can use the bot (plus people they /grant)
-    log_chat_id: int | None        # optional chat where alerts/errors go (default: the owner's private chat)
 
     # limits
     max_filesize_mb: int           # default 2000 (Telegram's limit for bots)
@@ -95,7 +94,7 @@ class Settings:
     join_channel_url: str = ""
     # Several links in one message (or a .txt file): at most this many per message
     bulk_max_links: int = 20
-    # Optional pool of proxies (e.g. Cloudflare WARP containers); each download takes the next one
+    # Optional pool of proxies; each download takes the next one
     proxy_pool: tuple = ()
     # Uploaded media: one CPU-heavy job per process; bounded independently of link downloads.
     convert_max_input_mb: int = 40
@@ -310,7 +309,6 @@ def _build(base_dir: Path) -> Settings:
         api_id=_int("API_ID", 0),
         api_hash=_raw("API_HASH") or "",
         owner_id=_owner_id(),
-        log_chat_id=_opt_int("LOG_CHAT_ID"),
         max_filesize_mb=max(1, min(2000, _int("MAX_FILESIZE_MB", 2000))),
         daily_limit=max(0, _int("DAILY_LIMIT", 0)),
         playlist_max_items=_int("PLAYLIST_MAX_ITEMS", 50),

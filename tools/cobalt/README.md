@@ -31,8 +31,6 @@ COBALT_API_KEY=
   systemd unit blocks private network ranges and only allows localhost.
 - Never publish the port on `0.0.0.0`.
 - The compose file pins a tested image digest (11.7.1). Update it on purpose.
-- The bot's Docker setup can't reach cobalt this way (the bot only trusts the
-  literal `127.0.0.1`). Use the normal Linux install if you want cobalt.
 
 For a remote instance you control, HTTPS plus `COBALT_API_KEY` is supported
 (sent as `Authorization: Api-Key <key>`, only to the API itself). Do not use the

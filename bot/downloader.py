@@ -1183,7 +1183,7 @@ class Downloader:
         if youtube and self.cfg.youtube_proxy:
             return self.cfg.youtube_proxy
         pool = tuple(getattr(self.cfg, "proxy_pool", ()) or ())
-        if pool:   # e.g. several Cloudflare WARP tunnels: each download takes the next one (a fresh address)
+        if pool:   # each download takes the next proxy (a different address)
             self._pool_i = (getattr(self, "_pool_i", -1) + 1) % len(pool)
             return pool[self._pool_i]
         return self.cfg.proxy
@@ -1691,7 +1691,8 @@ class Downloader:
         opts = self._common_opts(youtube=youtube, proxy=proxy, cookiefile=cookiefile, url=url)
         opts.update(self._build_format_opts(choice, info, max_bytes, max_height, youtube))
         opts["noplaylist"] = True
-        if use_aria and self._aria2c:
+        # aria2c can't use SOCKS proxies (it would fail, or worse, connect directly): yt-dlp's own downloader then
+        if use_aria and self._aria2c and not (proxy or "").lower().startswith("socks"):
             opts["external_downloader"] = {"http": self._aria2c}
             opts["external_downloader_args"] = {"aria2c": ["-x16", "-s16", "-k1M", "--file-allocation=none", "--summary-interval=0", "--quiet=true"]}
         # user extra args (already validated by parse_user_args)
