@@ -19,6 +19,21 @@ case "$DIR" in
   *[[:space:]]*) echo "The bot folder path contains spaces; systemd cannot use it. Move the folder (e.g. to ~/fetchling)."; exit 1;;
 esac
 
+if [ "$OFFICE" = 1 ]; then
+  # The Office service cannot see /home or /root.
+  CONV_PY="$(readlink -f "$DIR/.venv/bin/python")"
+  case "$CONV_PY" in
+    /home/*|/root/*)
+      echo "The Office converter cannot use Python from /home or /root."
+      echo "Install a system Python 3.12 or newer (for example, sudo apt install python3 python3-venv)."
+      echo "Recreate the bot's .venv with that Python, then run: sudo bash install-service.sh --office"
+      echo "To keep the bot without Office conversion, run: sudo bash install-service.sh"
+      exit 1
+      ;;
+  esac
+  "$CONV_PY" -c 'import sys; sys.exit(sys.version_info < (3, 12))' || { echo "Office converter needs Python 3.12+"; exit 1; }
+fi
+
 if [ -x "$DIR/bin/bgutil-pot" ]; then
 cat >/etc/systemd/system/fetchling-pot.service <<EOF
 [Unit]
@@ -45,12 +60,6 @@ if [ "$OFFICE" = 1 ]; then
   command -v soffice >/dev/null || apt-get install -y --no-install-recommends libreoffice-core libreoffice-writer libreoffice-calc libreoffice-impress
   install -d -m 0755 /opt/fetchling-convert
   install -m 0644 "$DIR/tools/convert_service.py" /opt/fetchling-convert/convert_service.py
-  # the converter runs with the same (3.12+) Python the bot uses, outside /home (the sandbox hides /home)
-  CONV_PY="$(readlink -f "$DIR/.venv/bin/python")"
-  case "$CONV_PY" in
-    /home/*|/root/*) echo "The bot's Python ($CONV_PY) lives in a home folder; the Office converter needs a system Python 3.12+."; exit 1;;
-  esac
-  "$CONV_PY" -c 'import sys; sys.exit(sys.version_info < (3, 12))' || { echo "Office converter needs Python 3.12+"; exit 1; }
   # only the bot's own user may talk to the converter socket
   sed -e "s|^ExecStart=/usr/bin/python3 |ExecStart=$CONV_PY |" \
       -e "s|convert_service.py$|convert_service.py --allow-uid $(id -u "$USER_NAME")|" \
