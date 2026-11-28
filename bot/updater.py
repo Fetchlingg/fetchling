@@ -1,6 +1,9 @@
 """Check a downloader update before restarting the bot."""
 
 import asyncio
+import json
+import os
+import re
 import sys
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
@@ -46,9 +49,14 @@ class Update:
     after: dict[str, str]
 
 
-def installed_versions() -> dict[str, str]:
+def _canonical(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def installed_versions(names=None) -> dict[str, str]:
+    """Installed versions of `names` (default: the downloaders); missing packages are left out."""
     versions = {}
-    for name in TARGETS:
+    for name in names or TARGETS:
         try:
             versions[name] = version(name)
         except PackageNotFoundError:
@@ -72,20 +80,45 @@ async def smoke_test(*, gallery: bool = True) -> bool:
     return await _run("-I", "-c", SMOKE_TEST, "gallery" if gallery else "yt-dlp", timeout=30)
 
 
-async def _restore(wheels: str, pins: list[str], before: dict[str, str]) -> bool:
-    added = [name for name in installed_versions() if name not in before]
+async def _plan_changes(workdir: str) -> set[str] | None:
+    """Every distribution the upgrade would install or change, dependencies included (pip's dry run).
+    None = pip couldn't tell, so nothing is touched."""
+    report = os.path.join(workdir, "plan.json")
+    if not await _pip("install", "--dry-run", "--upgrade", "--report", report, *TARGETS.values()):
+        return None
+    try:
+        with open(report, encoding="utf-8") as f:
+            items = json.load(f).get("install") or []
+        return {_canonical(item["metadata"]["name"]) for item in items}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+async def _restore(wheels: str, pins: list[str], affected: list[str], snapshot: dict[str, str]) -> bool:
+    """Put every affected distribution back exactly as it was (and remove the ones the upgrade added)."""
+    added = [name for name in installed_versions(affected) if name not in snapshot]
     removed = not added or await _pip("uninstall", "-y", *added)
     restored = await _pip("install", "--force-reinstall", "--no-deps", "--no-index", "--find-links", wheels, *pins)
-    return removed and restored and installed_versions() == before and await smoke_test(gallery="gallery-dl" in before)
+    return (
+        removed
+        and restored
+        and installed_versions(affected) == snapshot
+        and await smoke_test(gallery="gallery-dl" in snapshot)
+    )
 
 
 async def update_downloaders() -> Update:
     before = installed_versions()
-    pins = [f"{name}=={ver}" for name, ver in before.items()]
-    with TemporaryDirectory(prefix="fetchling-update-") as wheels:
-        if "yt-dlp" not in before or not await _pip(
-            "download", "--only-binary=:all:", "--no-deps", "--dest", wheels, *pins
-        ):
+    with TemporaryDirectory(prefix="fetchling-update-") as workdir:
+        changes = await _plan_changes(workdir) if "yt-dlp" in before else None
+        if changes is None:
+            return Update("prepare_failed", before, before)
+        # Not only the downloaders: their dependencies may change too, and a rollback must undo those as well.
+        affected = sorted(set(TARGETS) | changes)
+        snapshot = installed_versions(affected)
+        pins = [f"{name}=={ver}" for name, ver in snapshot.items()]
+        wheels = os.path.join(workdir, "wheels")
+        if not await _pip("download", "--only-binary=:all:", "--no-deps", "--dest", wheels, *pins):
             return Update("prepare_failed", before, before)
         try:
             upgraded = await _pip("install", "--upgrade", *TARGETS.values())
@@ -94,7 +127,7 @@ async def update_downloaders() -> Update:
                 if {"yt-dlp", "gallery-dl"} <= after.keys():
                     return Update("changed" if after != before else "current", before, after)
         except asyncio.CancelledError:
-            await _restore(wheels, pins, before)
+            await _restore(wheels, pins, affected, snapshot)
             raise
-        restored = await _restore(wheels, pins, before)
+        restored = await _restore(wheels, pins, affected, snapshot)
     return Update("restored" if restored else "restore_failed", before, installed_versions())
