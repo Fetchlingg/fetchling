@@ -29,6 +29,22 @@ def _user_out(row: dict | None) -> dict | None:
     return row
 
 
+async def consume_quota(conn: aiosqlite.Connection, user_id: int, limit: int) -> bool:
+    """Count one download for today (UTC) inside the caller's transaction. limit <= 0 = unlimited."""
+    today = _today()
+    await _ensure_user(conn, user_id)
+    row = await _one(conn, "SELECT day, day_count FROM users WHERE id = ?", (user_id,))
+    day_count = int(row["day_count"]) if row["day"] == today else 0
+    allowed = not (limit > 0 and day_count >= limit)
+    new_count = day_count + 1 if allowed else day_count
+    await _run(
+        conn,
+        "UPDATE users SET day = ?, day_count = ?, total_count = total_count + ? WHERE id = ?",
+        (today, new_count, 1 if allowed else 0, user_id),
+    )
+    return allowed
+
+
 class UsersMixin:
     async def _import_subs(self) -> None:
         try:
@@ -149,21 +165,7 @@ class UsersMixin:
     async def try_consume_quota(self, user_id: int, limit: int) -> bool:
         """Atomically count one download for today (UTC). limit <= 0 means unlimited (still counted)."""
 
-        async def fn(conn: aiosqlite.Connection) -> bool:
-            today = _today()
-            await _ensure_user(conn, user_id)
-            row = await _one(conn, "SELECT day, day_count FROM users WHERE id = ?", (user_id,))
-            day_count = int(row["day_count"]) if row["day"] == today else 0
-            allowed = not (limit > 0 and day_count >= limit)
-            new_count = day_count + 1 if allowed else day_count
-            await _run(
-                conn,
-                "UPDATE users SET day = ?, day_count = ?, total_count = total_count + ? WHERE id = ?",
-                (today, new_count, 1 if allowed else 0, user_id),
-            )
-            return allowed
-
-        return await self._tx(fn)
+        return await self._tx(lambda conn: consume_quota(conn, user_id, limit))
 
     async def get_usage_today(self, user_id: int) -> int:
         row = await self._read("SELECT day, day_count FROM users WHERE id = ?", (user_id,), one=True)

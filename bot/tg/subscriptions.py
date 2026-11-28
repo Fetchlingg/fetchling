@@ -214,8 +214,13 @@ class Subscriptions:
             if uid in blocked or sent.get(uid, 0) >= per_check:
                 continue  # the rest go out on the next check
             user = await self.ctx.user_by_id(uid)
-            if user is None or access_lost(self.ctx, user) or not await self.ctx.db.still_following(uid, url):
-                await self.ctx.db.feed_ack(uid, url, row["entry_id"])  # access ended / unfollowed: drop it
+            if (
+                user is None
+                or access_lost(self.ctx, user)
+                or not await self.ctx.db.still_following(uid, url)
+                or not await self._still_member(user)
+            ):
+                await self.ctx.db.feed_ack(uid, url, row["entry_id"])  # access ended / unfollowed / left: drop it
                 continue
             sent[uid] = sent.get(uid, 0) + 1
             e = json.loads(row["entry"])
@@ -275,32 +280,56 @@ class Subscriptions:
                 await asyncio.sleep(random.uniform(1.0, 3.0))
         return True
 
+    async def _still_member(self, user) -> bool:
+        """The JOIN_CHANNEL rule also covers background deliveries. Asked fresh (not from the 10-minute cache),
+        because whoever left the channel must stop receiving uploads right away."""
+        join = getattr(self.ctx, "join_check", None)
+        if join is None or join.channel is None:
+            return True
+        join.forget(user.id)
+        return await join.is_member(user.id)
+
     async def deliver_request(self, req, kind, target):
+        ctx, user = self.ctx, req.user
+        if not await self._still_member(user):
+            return False
         if target is None:
             return await self.pipe.request(req)
-        ctx, user = self.ctx, req.user
         sub_id, chat_id = target
+        for _attempt in range(3):  # the person may move the target while an item is on its way
 
-        async def verify():
-            current = await ctx.db.sub_get(user.id, sub_id)
-            if (
-                current is None
-                or current["target_chat_id"] != chat_id
-                or not await allowed_chat(ctx, user, chat_id, kind)
-            ):
-                raise DestinationUnavailable()
+            async def verify(chat_id=chat_id):
+                current = await ctx.db.sub_get(user.id, sub_id)
+                if (
+                    current is None
+                    or current["target_chat_id"] != chat_id
+                    or not await self._still_member(user)
+                    or not await allowed_chat(ctx, user, chat_id, kind)
+                ):
+                    raise DestinationUnavailable()
 
-        try:
-            await verify()
-            return await self.pipe.request(dataclasses.replace(req, chat_id=chat_id, check_destination=verify))
-        except DestinationUnavailable:
-            if access_lost(ctx, user) or not await ctx.db.sub_get(user.id, sub_id):
-                return False
-            if await ctx.db.sub_set_target(user.id, sub_id, None, previous=chat_id):
-                if access_lost(ctx, user):
+            try:
+                await verify()
+                return await self.pipe.request(dataclasses.replace(req, chat_id=chat_id, check_destination=verify))
+            except DestinationUnavailable:
+                if access_lost(ctx, user) or not await self._still_member(user):
                     return False
-                await ctx.send(user.id, _("🔔 I can no longer send to the chosen chat. I'll send new uploads here."))
-            return await self.pipe.request(req)
+                current = await ctx.db.sub_get(user.id, sub_id)
+                if current is None:
+                    return False
+                if current["target_chat_id"] is None:  # they switched back to their private chat themselves
+                    return await self.pipe.request(req)
+                if current["target_chat_id"] != chat_id:  # moved to another chat: deliver there instead
+                    chat_id = current["target_chat_id"]
+                    continue
+                if await ctx.db.sub_set_target(user.id, sub_id, None, previous=chat_id):
+                    if access_lost(ctx, user):
+                        return False
+                    await ctx.send(
+                        user.id, _("🔔 I can no longer send to the chosen chat. I'll send new uploads here.")
+                    )
+                return await self.pipe.request(req)
+        return False
 
     async def prompt_target(self, user, sub_id):
         if not targets_enabled(self.ctx, user) or not await self.ctx.db.sub_get(user.id, sub_id):

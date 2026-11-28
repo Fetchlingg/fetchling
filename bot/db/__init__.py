@@ -196,6 +196,19 @@ class Database(UsersMixin, CacheMixin, QueuesMixin, FeedsMixin, HistoryMixin, St
         if "target_chat_id" not in cols:
             await _run(conn, "ALTER TABLE subscriptions ADD COLUMN target_chat_id INTEGER")
 
+        cols = {r["name"] for r in await _all(conn, "PRAGMA table_info(scheduled_downloads)")}
+        for name, ddl in (
+            ("attempts", "INTEGER NOT NULL DEFAULT 0"),
+            ("delivered", "INTEGER NOT NULL DEFAULT 0"),
+            ("pick", "TEXT"),
+        ):
+            if name not in cols:
+                await _run(conn, f"ALTER TABLE scheduled_downloads ADD COLUMN {name} {ddl}")
+        await _run(
+            conn,
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_scheduled_pick ON scheduled_downloads(pick) WHERE pick IS NOT NULL",
+        )
+
     async def close(self) -> None:
         if self._conn is not None:
             await self._conn.close()

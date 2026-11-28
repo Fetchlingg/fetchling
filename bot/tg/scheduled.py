@@ -51,12 +51,12 @@ class ScheduledDownloads:
             and not info.is_live
         )
 
-    async def enqueue(self, req):
+    async def enqueue(self, req, pick=None):
         if not self.hours or access_lost(self.ctx, req.user) or req.choice.extra or req.extra_opts:
             return False
         tags = self.ctx.tags_for(req.user.id, req.url)
         return await self.ctx.db.scheduled_add(
-            req.user.id, req.chat_id, req.url, req.choice.token(), req.reply_to, tags
+            req.user.id, req.chat_id, req.url, req.choice.token(), req.reply_to, tags, pick=pick
         )
 
     async def loop(self):
@@ -75,19 +75,39 @@ class ScheduledDownloads:
         row = await ctx.db.scheduled_claim(int(time.time()))
         if row is None:
             return False
+        # Each item runs in its own task: cancelling one download (which may cancel "its" task) must never
+        # stop this loop, and with it every other Tonight download.
+        work = asyncio.ensure_future(self._request(row, end))
+        outer = asyncio.current_task()
         try:
-            req, sent = await self._request(row, end)
+            req, sent = await work
             if req is not None and (req.defer_until or (ctx.draining and not sent and not req.remembered)):
                 await ctx.db.scheduled_release(row["id"], req.defer_until)
             else:
                 await ctx.db.scheduled_remove(row["user_id"], row["id"], running=True)
         except asyncio.CancelledError:
-            await ctx.db.scheduled_release(row["id"], 0)
-            raise
+            if outer is not None and outer.cancelling():  # the bot is stopping: run it again after the restart
+                work.cancel()
+                await ctx.db.scheduled_release(row["id"], 0)
+                raise
+            await ctx.db.scheduled_remove(row["user_id"], row["id"], running=True)  # the person cancelled it
         except Exception as exc:
-            await ctx.db.scheduled_release(row["id"], int(time.time()) + 60)
             await ctx.errors.report(exc, "scheduled download")
+            if await ctx.db.scheduled_failed(row["id"], int(time.time()) + 60):
+                await self._gave_up(row)
         return True
+
+    async def _gave_up(self, row):
+        ctx = self.ctx
+        user = await ctx.user_by_id(row["user_id"])
+        if user is None or access_lost(ctx, user):
+            return
+        with use_lang(user.lang):
+            await ctx.send(
+                row["chat_id"],
+                _("🌙 A quiet-hours download kept failing, so I removed it from the queue. Send the link again."),
+                reply_to=row["reply_to"],
+            )
 
     async def _request(self, row, end):
         ctx = self.ctx
@@ -112,6 +132,7 @@ class ScheduledDownloads:
                 reply_to,
                 tags=row["tags"],
                 quiet_deadline=end.timestamp(),
+                scheduled_id=row["id"],
             )
             sent = await self.pipe.request(req)
             if req.quota_deferred and not access_lost(ctx, user):

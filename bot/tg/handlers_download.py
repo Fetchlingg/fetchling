@@ -640,6 +640,7 @@ class DownloadFlow:
         if not isinstance(pick, ScheduledPick) or msg.chat.id != pick.chat_id:
             await q.answer(_(texts.SESSION_EXPIRED), show_alert=True)
             return
+        self.ctx.sessions.drop(sid)  # one choice per picker: a double tap must not queue (and charge) it twice
         if len(args) == 2 and args[0] == "v" and args[1].isdigit():
             choice = self.card_choice(user, sess, kind="video", height=int(args[1]))
         elif len(args) == 2 and args[0] == "a" and args[1] in kb.AUDIO_FORMATS:
@@ -649,7 +650,7 @@ class DownloadFlow:
         else:
             await q.answer()
             return
-        if await self.scheduled.enqueue(Req(user, pick.chat_id, sess.url, choice, pick.reply_to)):
+        if await self.scheduled.enqueue(Req(user, pick.chat_id, sess.url, choice, pick.reply_to), pick=sid):
             await q.answer(_("🌙 Queued for quiet hours. See /status to cancel."), show_alert=True)
             await self.ctx.delete(msg.chat.id, msg.id)
         else:

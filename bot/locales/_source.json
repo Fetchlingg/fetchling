@@ -278,6 +278,7 @@
  "🌐 Translation paused: API circuit breaker opened. Check credentials, balance or service availability.",
  "🌐 Translation paused: character budget reached (UTC).",
  "🌙 <b>Queued for quiet hours: {n}</b>",
+ "🌙 A quiet-hours download kept failing, so I removed it from the queue. Send the link again.",
  "🌙 Choose what to download between {start} and {end} (server time).",
  "🌙 Daily limit reached. I'll try this download during the next quiet hours.",
  "🌙 Queued for quiet hours. See /status to cancel.",

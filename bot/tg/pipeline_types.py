@@ -48,6 +48,7 @@ class Req:
     quota_deferred: bool = False
     check_destination: Callable[[], Awaitable[None]] | None = None
     resaved: bool = False  # a restart refused it and saved it again for after the restart
+    scheduled_id: int = 0  # a Tonight download: its row is marked delivered together with the quota charge
 
 
 @dataclass

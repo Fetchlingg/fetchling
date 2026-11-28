@@ -50,6 +50,16 @@ class _FakeResponse:
         return None
 
 
+def test_ffmpeg_git_build_runs_without_numeric_version(monkeypatch):
+    async def start(exe, *_args, **_kwargs):
+        return _FakeProc(f"{exe} version N-118000-gabcd Copyright\n".encode())
+
+    monkeypatch.setattr(doctor, "_find_binary", lambda _cfg, name: name)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", start)
+    check = asyncio.run(doctor._check_ffmpeg(SimpleNamespace()))
+    assert check.ok and check.detail == "ffmpeg runs, ffprobe runs"
+
+
 def _make_ctx(tmp_path: Path, **cfg_overrides: object) -> SimpleNamespace:
     bin_dir = tmp_path / "bin"
     dl_dir = tmp_path / "downloads"

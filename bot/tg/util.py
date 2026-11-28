@@ -259,9 +259,15 @@ def flood_seconds(exc: BaseException) -> int:
         return 5
 
 
-async def with_flood_retry(call: Callable[[], Awaitable[T]], *, retries: int = 1) -> T:
-    """Await `call()`; on FloodWait sleep and retry (`retries` times)."""
+async def with_flood_retry(
+    call: Callable[[], Awaitable[T]], *, retries: int = 1, before: Callable[[], Awaitable[Any]] | None = None
+) -> T:
+    """Await `call()`; on FloodWait sleep and retry (`retries` times).
+
+    `before` runs before every attempt, so a permission check also covers the retry after a FloodWait."""
     for attempt in range(retries + 1):
+        if before is not None:
+            await before()
         try:
             return await call()
         except tg_errors.FloodWait as exc:

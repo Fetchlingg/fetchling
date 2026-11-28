@@ -278,6 +278,7 @@
  "🌐 Translation paused: API circuit breaker opened. Check credentials, balance or service availability.": "🌐 Vertalen gepauzeerd: API-beveiliging geactiveerd. Controleer de inloggegevens, het saldo of de beschikbaarheid van de dienst.",
  "🌐 Translation paused: character budget reached (UTC).": "🌐 Vertalen gepauzeerd: tekenbudget bereikt (UTC).",
  "🌙 <b>Queued for quiet hours: {n}</b>": "🌙 <b>Ingepland voor de stille uren: {n}</b>",
+ "🌙 A quiet-hours download kept failing, so I removed it from the queue. Send the link again.": "🌙 Een download voor de stille uren bleef mislukken, dus ik heb hem uit de wachtrij gehaald. Stuur de link nog eens.",
  "🌙 Choose what to download between {start} and {end} (server time).": "🌙 Kies wat je wilt downloaden tussen {start} en {end} (servertijd).",
  "🌙 Daily limit reached. I'll try this download during the next quiet hours.": "🌙 Je daglimiet is bereikt. Ik probeer deze download tijdens de volgende stille uren.",
  "🌙 Queued for quiet hours. See /status to cancel.": "🌙 Ingepland voor de stille uren. Annuleer via /status.",

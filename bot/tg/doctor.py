@@ -111,7 +111,7 @@ async def _run_version_cmd(exe: str, flag: str, pattern: str) -> str | None:
     except OSError:
         return None
     try:
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=_SUBPROCESS_TIMEOUT)
+        out, _stderr = await asyncio.wait_for(proc.communicate(), timeout=_SUBPROCESS_TIMEOUT)
     except asyncio.TimeoutError:
         with contextlib.suppress(ProcessLookupError, OSError):
             proc.kill()

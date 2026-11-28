@@ -21,6 +21,7 @@ from pyrogram.types import InputMediaPhoto, InputMediaVideo, ReplyParameters
 from .. import photos, provider_stats, spotify
 from ..downloader import Choice, MediaInfo, ProgressState
 from ..errors import UserFacingError, is_age_gated
+from ..tags import strip_tag_line
 from . import keyboards as kb
 from . import texts
 from .ctx import UNLIMITED_HEIGHT, Ctx, UserCtx
@@ -42,6 +43,7 @@ from .uploader import media_of, send_result
 from .util import BLOCKED_ERRORS, chat_action, with_flood_retry
 
 log = logging.getLogger(__name__)
+BUSY_RETRY = 120  # seconds a Tonight download waits when all of the person's job slots are busy
 
 DOWNLOAD_TIMEOUT = 2 * 3600.0
 DIRECT_LIMIT = 20 * 1024 * 1024  # Telegram fetches links to non-photo files up to 20 MB
@@ -218,7 +220,10 @@ class Pipeline(PlaylistMixin):
         """A "Try again" button for failures that usually pass (rate limits, timeouts)."""
         if req.quiet or code not in texts.RETRY_CODES:
             return None
-        again = dataclasses.replace(req, info=None)
+        # "Try again" means now: a Tonight download's quiet-hours window may be over by the time it's tapped
+        again = dataclasses.replace(
+            req, info=None, quiet_deadline=0, defer_until=0, quota_deferred=False, scheduled_id=0
+        )
         return kb.retry_kb(self.ctx.sessions.put(Session(req.user.id, req.url, None, extra=again)))
 
     async def _refuse_if_restarting(self, req: "Req", resume: bool = True) -> bool:
@@ -274,6 +279,10 @@ class Pipeline(PlaylistMixin):
                 return
             job = ctx.user_jobs.start(user.id, chat_id, 0 if quiet else user.plan.max_jobs)
             if job is None:
+                if req is not None and req.quiet_deadline:  # a Tonight download: try again in a moment
+                    req.defer_until = int(time.time()) + BUSY_RETRY
+                    yield None
+                    return
                 await ctx.send_error(chat_id, "busy", reply_to=reply_to)
                 yield None
                 return
@@ -301,7 +310,10 @@ class Pipeline(PlaylistMixin):
     async def quota_blocked(self, user: UserCtx, cached: bool) -> bool:
         return await self.quota.blocked(user)
 
-    async def consume(self, user: UserCtx, cached: bool) -> None:
+    async def consume(self, user: UserCtx, cached: bool, req: Req | None = None) -> None:
+        if req is not None and req.scheduled_id:
+            await self.ctx.db.scheduled_complete(req.scheduled_id, user.id, max(0, user.plan.daily_limit))
+            return
         await self.quota.consume(user)
 
     async def _quota_error(self, req: Req) -> None:
@@ -363,14 +375,14 @@ class Pipeline(PlaylistMixin):
             return ids if len(ids) == len(media) else None
         ids: list[int] = []
         for i, m in enumerate(media, 1):
-            await still_ok()
             mk = markup if i == len(media) else None
             cap = m.get("cap", "")
             try:
                 sent = await with_flood_retry(
                     lambda m=m, mk=mk, cap=cap: client.send_cached_media(
                         chat_id, m["file_id"], caption=cap, reply_markup=mk, reply_parameters=reply
-                    )
+                    ),
+                    before=still_ok,
                 )
                 ids.append(_msg_id(sent))
             except BLOCKED_ERRORS:
@@ -445,7 +457,9 @@ class Pipeline(PlaylistMixin):
             t = time.monotonic()
             if access_lost(self.ctx, req.user) or not self._within_quiet_hours(req):
                 return "blocked"
-            send_media = [{**m, "cap": self._tagged(req, m["cap"])} if m.get("cap") else m for m in media]
+            send_media = [
+                {**m, "cap": self._tagged(req, strip_tag_line(m["cap"]))} if m.get("cap") else m for m in media
+            ]
             try:
                 send_options = {"check_destination": req.check_destination} if req.check_destination else {}
                 ids = await self.send_cached(
@@ -461,7 +475,7 @@ class Pipeline(PlaylistMixin):
                 await self.ctx.db.cache_delete_exact(key)  # only this stale entry, never its variants
                 return None
             log.info("timing %s via=cache send=%.1fs", _site(key), time.monotonic() - t)
-            await self.consume(req.user, cached=True)
+            await self.consume(req.user, cached=True, req=req)
             await self._log(req, key, cached=True, ok=True)
             await self.remember(
                 req,
@@ -580,7 +594,7 @@ class Pipeline(PlaylistMixin):
                         return cached == "sent"
                 how = await self._obtain_and_deliver(run, req.url, info, key, choice)
                 self._log_timing(run, key, how)
-                await self.consume(req.user, cached=(how == "shared"))
+                await self.consume(req.user, cached=(how == "shared"), req=req)
                 await self._log(req, key, cached=(how == "shared"), ok=True)
                 await self.remember(req, key, run.delivered, (req.meta or {}).get("caption") or info.title, choice.kind)
                 await self._finish_status(run, delete=True)
@@ -858,7 +872,9 @@ class Pipeline(PlaylistMixin):
         run.state.phase = "uploading"
         try:
             msg = await asyncio.wait_for(
-                ctx.client.send_video(req.chat_id, u, caption=caption, reply_markup=markup, reply_parameters=reply),
+                ctx.client.send_video(
+                    req.chat_id, u, caption=self._tagged(req, caption), reply_markup=markup, reply_parameters=reply
+                ),
                 DIRECT_TIMEOUT,
             )
         except BLOCKED_ERRORS:
@@ -966,7 +982,8 @@ class Pipeline(PlaylistMixin):
         for i, s in enumerate(sent, 1):
             entry = dict(s.media)
             entry["features"] = getattr(info, "feature_flags", {})
-            entry["title"], entry["cap"] = title, cap(i, total)
+            # the shared cache keeps the caption without this person's #tags; they're added per delivery
+            entry["title"], entry["cap"] = title, texts.caption(title, meta, (i, total))
             entry["ext"] = result.files[i - 1].suffix.lower() if i - 1 < len(result.files) else ""
             if music:
                 entry["lyrics_meta"] = music
@@ -1026,7 +1043,8 @@ class Pipeline(PlaylistMixin):
             run.state.phase = "uploading"
             n = len(album.items)
             label = _f("🖼 {n} items", n=n) if n > 1 else (_("🖼 Photo") if album.items[0][1] == "photo" else "")
-            cap = self._tagged(req, texts.caption(album.title, label))
+            base_cap = texts.caption(album.title, label)
+            cap = self._tagged(req, base_cap)
             items: list[tuple[Any, str]] = [
                 (p, "document" if req.choice.as_document or (k == "photo" and p.stat().st_size > PHOTO_LIMIT) else k)
                 for p, k in album.items
@@ -1047,12 +1065,14 @@ class Pipeline(PlaylistMixin):
             run.delivered = ids
             for e in entries:
                 e["title"] = album.title
+                if e.get("cap"):
+                    e["cap"] = base_cap  # cached without this person's #tags
             key = self._album_key(album.key, req.choice)
             if album.complete:
                 await ctx.db.cache_put(key, entries, album.title, album.total_size)
                 await ctx.db.alias_put(req.url, album.key)
             self._log_timing(run, key, "sent")
-            await self.consume(req.user, cached=False)
+            await self.consume(req.user, cached=False, req=req)
             await self._log(req, key, cached=False, ok=True)
             await self.remember(req, key, ids, album.title, "photo")
             return key
@@ -1103,16 +1123,16 @@ class Pipeline(PlaylistMixin):
             )
 
         async def single(src: Any, kind: str) -> None:
-            nonlocal cap
-            if check:
-                await check()  # access may end between the parts of a long album
+            nonlocal cap  # `check` runs before every send attempt: access may end during a long album
             c, cap = cap, ""
             send = {"photo": client.send_photo, "video": client.send_video, "animation": client.send_animation}.get(
                 kind, client.send_document
             )
             arg = str(src) if isinstance(src, Path) else src
             try:
-                msg = await with_flood_retry(lambda: send(chat_id, arg, caption=c, reply_parameters=reply))
+                msg = await with_flood_retry(
+                    lambda: send(chat_id, arg, caption=c, reply_parameters=reply), before=check
+                )
             except BLOCKED_ERRORS:
                 raise
             except tg_errors.RPCError:
@@ -1120,7 +1140,7 @@ class Pipeline(PlaylistMixin):
                     raise
                 log.info("photos: an item was rejected as %s, sending it as a file", kind)
                 msg = await with_flood_retry(
-                    lambda: client.send_document(chat_id, arg, caption=c, reply_parameters=reply)
+                    lambda: client.send_document(chat_id, arg, caption=c, reply_parameters=reply), before=check
                 )
             entry(msg, src)
 
@@ -1128,8 +1148,6 @@ class Pipeline(PlaylistMixin):
             nonlocal cap
             if not chunk:
                 return
-            if check:
-                await check()
             if len(chunk) == 1:
                 await single(*chunk[0])
                 return
@@ -1142,7 +1160,7 @@ class Pipeline(PlaylistMixin):
             ]
             try:
                 msgs = await with_flood_retry(
-                    lambda media=media: client.send_media_group(chat_id, media, reply_parameters=reply)
+                    lambda media=media: client.send_media_group(chat_id, media, reply_parameters=reply), before=check
                 )
             except BLOCKED_ERRORS:
                 raise

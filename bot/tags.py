@@ -28,6 +28,15 @@ def split_tags(text: str, *, limit: int = 10) -> tuple[str, list[str]]:
     return cleaned, tags
 
 
+_TAG_LINE = re.compile(r"\n(?:#\w{1,32})(?: #\w{1,32})*\s*$")
+
+
+def strip_tag_line(caption: str) -> str:
+    """Remove the #tags line a person's own tags added under a caption (captions in the shared cache must
+    never carry one person's tags to someone else)."""
+    return _TAG_LINE.sub("", caption or "")
+
+
 def format_tags(tags: list[str]) -> str:
     """Format tag names (without ``'#'``) as ``'#a #b'``, or ``''`` when empty."""
     return " ".join(f"#{tag}" for tag in tags)

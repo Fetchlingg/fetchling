@@ -94,7 +94,7 @@ def register_archive_bulk(app: Client, ctx: Any, flow: Any) -> None:
         ctx.spawn(_unzip(user, m, q.message), "unzip")
 
     async def _unzip(user: Any, m: Message, card: Any) -> None:
-        async with flow.pipe.user_job(user, m.chat.id, m.id, quota=False) as job:
+        async with flow.pipe.user_job(user, m.chat.id, m.id) as job:  # refuses when the daily limit is used up
             if job is None:
                 return
             work = ctx.cfg.downloads_dir / f"{job.id}-zip"
@@ -124,6 +124,11 @@ def register_archive_bulk(app: Client, ctx: Any, flow: Any) -> None:
                         return
                 limit = user.plan.max_bytes or 2 * 1024**3
                 sent = 0
+
+                async def still_allowed() -> None:
+                    if access_lost(ctx, user) or job.cancel.is_set():
+                        raise UserFacingError("cancelled", "access ended or job cancelled")
+
                 for f in files:
                     if access_lost(ctx, user) or job.cancel.is_set():
                         break
@@ -131,7 +136,8 @@ def register_archive_bulk(app: Client, ctx: Any, flow: Any) -> None:
                         continue
                     try:
                         await with_flood_retry(
-                            lambda f=f: ctx.client.send_document(m.chat.id, str(f), file_name=f.name)
+                            lambda f=f: ctx.client.send_document(m.chat.id, str(f), file_name=f.name),
+                            before=still_allowed,
                         )
                         sent += 1
                     except BLOCKED_ERRORS:
