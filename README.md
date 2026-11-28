@@ -1,5 +1,11 @@
 # Fetchling
 
+[![Tests](https://github.com/YOUR_GITHUB_NAME/fetchling/actions/workflows/tests.yml/badge.svg)](https://github.com/YOUR_GITHUB_NAME/fetchling/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab.svg)](https://www.python.org)
+[![Powered by yt-dlp](https://img.shields.io/badge/powered%20by-yt--dlp-red.svg)](https://github.com/yt-dlp/yt-dlp)
+[![GitHub stars](https://img.shields.io/github/stars/YOUR_GITHUB_NAME/fetchling?style=social)](https://github.com/YOUR_GITHUB_NAME/fetchling/stargazers)
+
 **Your own private Telegram bot that downloads videos, music and photos from almost anywhere.**
 
 Send it a link from YouTube, TikTok, Instagram, X, Reddit, SoundCloud, Spotify and
@@ -8,6 +14,12 @@ file back in Telegram. It runs on your own computer or server, only answers **yo
 else may use it.
 
 - 🎬 **Video & audio**: pick quality, MP3/M4A, whole playlists, clips (`/cut`), chapter splitting
+- 🗣 **Dubbed audio tracks**: pick the language of a YouTube video's dub, or keep every track in one MKV
+- 💬 **Subtitles**: embedded in the video, in the languages you choose
+- 🔗 **Stream links** to play in VLC or mpv without downloading, and **📋 all formats** to pick an exact one
+- 📋 **Bulk**: many links in one message or a `.txt` file; 📦 **unzip** archives you send; `#tags` in captions
+- 👥 **Groups** you allow (only people you granted are served there) and an optional **must-join channel**
+- 🧭 **Simple by default**, with an 🧪 **Advanced** switch in `/settings` (codec, audio language, subtitle languages…)
 - 🖼 **Photos & albums**: Instagram carousels, TikTok slideshows, X and Reddit galleries
 - 🎵 **Music**: song search (`/song`), Spotify / Apple Music / Deezer / Tidal links, lyrics, song recognition
 - 📜 **Speech to text**: transcribe voice notes and videos (Google AI Studio, OpenAI, or offline Whisper)
@@ -17,6 +29,13 @@ else may use it.
 - 🕘 **History**, instant re-sends from cache, automatic retries and fallbacks
 - 🔒 **Private by default**: `/grant` and `/revoke` access, no payments, no admin feed; logs keep only the site name, never full links
 - 💾 Optional database backups sent to you (`BACKUP_HOURS`)
+
+## Screenshots
+
+<!-- Add your own: put images in docs/ and link them here, e.g. ![Quality picker](docs/quality.png) -->
+| Send a link | Pick quality or a dub | Settings (simple / advanced) |
+|---|---|---|
+| *screenshot* | *screenshot* | *screenshot* |
 
 > Only download content you have the right to download. Respect each site's terms and copyright law.
 > You run this bot yourself, so you are responsible for how it is used.
@@ -85,7 +104,15 @@ to the bot with the caption `/cookies`. Office conversions and the cobalt fallba
 
 ## Using it
 
-Send the bot a link. That's it. Buttons let you choose video quality or audio.
+Send the bot a link. That's it. Buttons let you choose video quality or audio; ➕ **More** under a file
+has the rest (clip, identify the song, stream link, all formats).
+
+- Several links at once: put them in one message, or send a `.txt` file with one link per line (up to
+  `BULK_MAX_LINKS`, default 20).
+- Add `#tags` next to a link (`https://… #holiday`) and they are put under the caption and in your history.
+- Send a `.zip`, `.tar` or `.7z` and tap **📦 Unzip** to get the files inside (up to 50).
+- Want more control? `/settings` → **🧪 Advanced** shows codec (AV1/VP9), preferred audio language and
+  subtitle languages. Videos with dubs show a **🗣 Audio** button in the quality picker.
 
 | Command | What it does |
 |---|---|
@@ -96,6 +123,7 @@ Send the bot a link. That's it. Buttons let you choose video quality or audio.
 | `/transcribe` · `/translate` | Speech to text, translation |
 | `/convert` | Convert a file you send |
 | `/history` | Your recent downloads |
+| `/status` | What's running now, with cancel buttons |
 | `/following` · `/waiting` | Followed channels, upcoming live streams |
 | `/settings` | Language, default quality and more |
 | `/help` | Help topics |
@@ -144,6 +172,13 @@ All settings live in `.env`, and every line is explained in [`.env.example`](.en
   `WHISPER_MODEL=base` (no key, slower).
 - **Limits**: `DAILY_LIMIT`, `MAX_FILESIZE_MB`, `MAX_JOBS_PER_USER`, budgets for the AI features.
 - **Proxies**: `PROXY`, `YOUTUBE_PROXY`, `FALLBACK_PROXY`.
+- **A fresh IP for every download**: list several proxies in `PROXY_POOL` and each download takes the next
+  one. Free option: Cloudflare WARP, `docker compose --profile warp up -d` starts two WARP proxies (see
+  `docker-compose.yml`), then set `PROXY_POOL=socks5://warp1:1080,socks5://warp2:1080`.
+- **Groups**: add the bot to a group and put the group's id in `ALLOWED_GROUPS`. It only answers links from
+  you and people you `/grant`; everyone else is ignored.
+- **Must-join channel**: set `JOIN_CHANNEL=@yourchannel` (the bot must be an admin there). People have to
+  join before they can use the bot.
 - **Backups** (off by default): set `BACKUP_HOURS` to send yourself a copy of the database every N hours, e.g. `48` = every 2 days. The copy includes who has access, follows and download history; tell the people you grant.
 - **cobalt fallback** for stubborn TikTok/Instagram/X posts: [`tools/cobalt/README.md`](tools/cobalt/README.md).
 - **Extra yt-dlp options**: copy `ytdlp.json.example` to `ytdlp.json` (Docker: also uncomment its line in
@@ -200,6 +235,10 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
 
 The code lives in `bot/` (Telegram handlers in `bot/tg/`). Translations: `bot/locales/`
 (`python tools/i18n_extract.py --check`). AI agents: see [`AGENTS.md`](AGENTS.md).
+
+## Star history
+
+[![Star History Chart](https://api.star-history.com/svg?repos=YOUR_GITHUB_NAME/fetchling&type=Date)](https://star-history.com/#YOUR_GITHUB_NAME/fetchling&Date)
 
 ## License
 

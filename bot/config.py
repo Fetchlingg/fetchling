@@ -88,6 +88,15 @@ class Settings:
     # off-server backup: every N hours send a compressed copy of the database to the owner's private chat
     # (0 = off). The file holds user ids, grants and history, so it only ever goes to the owner.
     backup_hours: int = 0
+    # Groups: the bot answers links in these group ids (people you /grant only). Empty = private chats only.
+    allowed_groups: frozenset = frozenset()
+    # Optional: people must join this channel (@name or -100... id) before using the bot. Empty = off.
+    join_channel: str = ""
+    join_channel_url: str = ""
+    # Several links in one message (or a .txt file): at most this many per message
+    bulk_max_links: int = 20
+    # Optional pool of proxies (e.g. Cloudflare WARP containers); each download takes the next one
+    proxy_pool: tuple = ()
     # Uploaded media: one CPU-heavy job per process; bounded independently of link downloads.
     convert_max_input_mb: int = 40
     convert_max_output_mb: int = 100
@@ -335,6 +344,12 @@ def _build(base_dir: Path) -> Settings:
         cobalt_api_key=_raw("COBALT_API_KEY") or "",
         restart_wait_seconds=max(0, min(3600, _int("RESTART_WAIT_SECONDS", 300))),
         backup_hours=max(0, _int("BACKUP_HOURS", 0)),
+        allowed_groups=frozenset(int(x) for x in (_raw("ALLOWED_GROUPS") or "").replace(" ", "").split(",")
+                                 if x.lstrip("-").isdigit()),
+        join_channel=(_raw("JOIN_CHANNEL") or "").strip(),
+        join_channel_url=(_raw("JOIN_CHANNEL_URL") or "").strip(),
+        bulk_max_links=max(1, min(100, _int("BULK_MAX_LINKS", 20))),
+        proxy_pool=tuple(p.strip() for p in (_raw("PROXY_POOL") or "").split(",") if p.strip()),
         convert_max_input_mb=max(1, min(40, _int("CONVERT_MAX_INPUT_MB", 40))),
         convert_max_output_mb=max(1, min(100, _int("CONVERT_MAX_OUTPUT_MB", 100))),
         convert_max_pixels=max(1000, min(20000000, _int("CONVERT_MAX_PIXELS", 20000000))),

@@ -81,7 +81,7 @@ def test_hub_callbacks_help_share_and_limits():
     assert not re.fullmatch(HUB_RE, f'ui:ly:{SID}:6')
     for topic in ('download','music','tools','access'):
         assert help_topic(topic) and '<blockquote' not in help_topic(topic)
-    share = kb.delivered_kb(SID, share_url=URL).inline_keyboard[-1][0]
+    share = next(b for row in kb.delivered_kb(SID, share_url=URL).inline_keyboard for b in row if b.switch_inline_query)
     assert share.switch_inline_query == URL and share.callback_data is None
     assert '1800' not in texts.welcome('Fetchling','A','P')
     assert 'Premium' not in texts.welcome('Fetchling','A','P') + texts.help_text('Fetchling', True)

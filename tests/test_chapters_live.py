@@ -108,7 +108,7 @@ def test_feature_callbacks_length_and_handler_grammar():
     data += kb.all_callback_data(kb.delivered_kb(SID,chapters=True,transcript=True))
     data += kb.all_callback_data(kb.quality_kb(SID,[],chapters=True,transcript=True))
     data += [f'cd:{SID}:499:v',f'tl:{SID}:5',f'tx:{SID}',f'lw:{SID}', 'wd:999999999999999999']
-    pattern = r'^(v|m|a|q|b|k|ly|id|sd|r|rf|pl|ps|pt|pa|pg|pf|pk|s|ch|ct|cd|cs|tr|tl|tx|lw):'
+    pattern = r'^(v|m|a|q|b|k|ly|id|sd|r|rf|pl|ps|pt|pa|pg|pf|pk|s|ch|ct|cd|cs|tr|tl|tx|lw|mo|ln|fl|fi|al|sa|mk):'
     assert all(len(d.encode())<=64 and (re.match(pattern,d) or re.fullmatch(r'wd:\d+',d) or d in ('xx','ls')) for d in data)
     assert not info().feature_flags['chapters']
     assert chapter_info().feature_flags['chapters']

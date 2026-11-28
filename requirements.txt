@@ -34,3 +34,6 @@ pypdfium2==5.15.2
 
 # Optional speech-to-text (MIT), lazy child-process import; no model download unless WHISPER_MODEL is set.
 faster-whisper==1.2.1
+
+# faster event loop on Linux/macOS (skipped on Windows)
+uvloop>=0.21; sys_platform != "win32"

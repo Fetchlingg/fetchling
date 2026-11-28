@@ -154,8 +154,32 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
         used = await ctx.usage_today(user)
         total = int(user.row.get("total_count") or 0)
         mb = user.plan.max_bytes // (1024 * 1024)
-        await ctx.send(m.chat.id, texts.status_text(user.plan.name, user.plan.until, used, user.plan.daily_limit,
-                                                     total, mb, user.id))
+        text = texts.status_text(user.plan.name, user.plan.until, used, user.plan.daily_limit, total, mb, user.id)
+        jobs = [j for j in ctx.user_jobs.all() if j.user_id == user.id]
+        rows = []
+        if jobs:   # what is running right now, each with its own cancel button
+            import time as _t
+            from urllib.parse import urlsplit
+            text += "\n\n" + _f("⏳ <b>Running now: {n}</b>", n=len(jobs))
+            for j in jobs[:10]:
+                url = getattr(getattr(j, "resume", None), "url", "") or ""
+                site = (urlsplit(url).hostname or "").removeprefix("www.") if url else _("a file")
+                mins = int((_t.monotonic() - j.created) // 60)
+                label = f"✖ {site} · {mins} min"
+                rows.append([kb.Btn(label[:60], callback_data=f"c:{j.id}")])
+            if len(jobs) > 1:
+                rows.append([kb.Btn(_("✖ Cancel all"), callback_data="ca")])
+        await ctx.send(m.chat.id, text, kb.Markup(rows) if rows else None)
+
+    @app.on_callback_query(filters.regex(r"^ca$"))
+    async def cancel_all_cb(client: Client, q: CallbackQuery) -> None:
+        user = await ctx.gate(q.from_user, q)
+        if user is None:
+            return
+        n = 0
+        for j in [j for j in ctx.user_jobs.all() if j.user_id == user.id]:
+            n += bool(ctx.user_jobs.cancel(j.id, user.id))
+        await q.answer(_f("✖ Cancelled {n}.", n=n))
 
     @app.on_message(filters.private & filters.command("cancel"))
     async def cancel_cmd(client: Client, m: Message) -> None:
@@ -246,6 +270,13 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
             set_lang(code)
         elif action == "mode":
             s.mode = "ask" if s.mode == "quick" else "quick"
+        elif action == "adv":
+            s.advanced = not s.advanced
+        elif action in ("codec", "alang", "slang"):
+            field, order = {"codec": ("codec", kb.CODECS), "alang": ("audio_lang", kb.AUDIO_LANGS),
+                            "slang": ("sub_langs", kb.SUB_LANGS)}[action]
+            cur = getattr(s, field)
+            setattr(s, field, order[(order.index(cur) + 1) % len(order)] if cur in order else order[0])
         elif action == "af":
             order = kb.AUDIO_FORMATS
             s.audio = order[(order.index(s.audio) + 1) % len(order)]

@@ -93,6 +93,10 @@ class UserSettings:
     keyboard: bool = True
     translate_to: str = ""
     lang: str = ""            # "" = follow the Telegram app language
+    advanced: bool = False    # show the extra options (codec, audio language, formats list...)
+    codec: str = ""           # "" (best for Telegram, H.264) | av1 | vp9
+    audio_lang: str = ""      # preferred dubbed audio language, "" = the original
+    sub_langs: str = ""       # subtitle languages, "" = English + the original
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "UserSettings":
@@ -109,12 +113,17 @@ class UserSettings:
             s.lang = d["lang"]
         s.keyboard = bool(d.get("keyboard", True))
         s.translate_to = d.get("translate_to", "") if isinstance(d.get("translate_to", ""), str) else ""
+        s.advanced = bool(d.get("advanced"))
+        s.codec = d.get("codec") if d.get("codec") in kb.CODECS else ""
+        s.audio_lang = d.get("audio_lang") if d.get("audio_lang") in kb.AUDIO_LANGS else ""
+        s.sub_langs = d.get("sub_langs") if d.get("sub_langs") in kb.SUB_LANGS else ""
         return s
 
     def to_dict(self) -> dict:
         return {"mode": self.mode, "quality": self.quality, "audio": self.audio,
                 "doc": self.doc, "sb": self.sb, "subs": self.subs, "lang": self.lang,
-                "keyboard": self.keyboard, "translate_to": self.translate_to}
+                "keyboard": self.keyboard, "translate_to": self.translate_to, "advanced": self.advanced,
+                "codec": self.codec, "audio_lang": self.audio_lang, "sub_langs": self.sub_langs}
 
     def effective_quality(self, plan: Plan) -> int:
         """Quality shown to / used for this user: capped by plan; 0 (best) only if uncapped."""
@@ -210,6 +219,7 @@ class Ctx:
         self.scheduler = Scheduler(cfg.max_concurrent_jobs)
         self.inflight = Inflight()
         self.sessions = SessionStore()
+        self._tags: dict[tuple[int, str], tuple[float, list[str]]] = {}   # (user, url) -> #tags, 30 min
         self.user_jobs = UserJobs()
         self.flood = FloodGuard(limit=cfg.flood_ungranted, window=cfg.flood_window)
         self.errors = ErrorReporter(self)
@@ -228,6 +238,16 @@ class Ctx:
         self._cut_wait: dict[int, tuple[str, str, int, float]] = {}  # uid -> (url, kind, msg id, expiry monotonic)
 
     # ---- "Clip" button: the user's next message with a time range cuts this link -------------
+    def set_tags(self, user_id: int, url: str, tags: list[str]) -> None:
+        now = time.monotonic()
+        self._tags = {k: v for k, v in self._tags.items() if now - v[0] < 1800}
+        if tags:
+            self._tags[(user_id, url)] = (now, list(tags))
+
+    def tags_for(self, user_id: int, url: str) -> list[str]:
+        hit = self._tags.get((user_id, url))
+        return hit[1] if hit and time.monotonic() - hit[0] < 1800 else []
+
     def set_cut_wait(self, user_id: int, url: str, kind: str, msg_id: int,
                      ttl: float = 600.0) -> tuple[str, str, int, float]:
         item = self._cut_wait[user_id] = (url, kind, msg_id, time.monotonic() + ttl)

@@ -48,7 +48,7 @@ def test_callback_data_fits_telegram_limit():
 
 def test_callbacks_match_handler_regexes():
     import re
-    download = re.compile(r"^(v|m|a|q|b|k|ly|id|sd|r|rf|pl|ps|pt|pa|pg|pf|pk|s|ch|ct|cd|cs|tr|tl|ts|tx|lw):")
+    download = re.compile(r"^(v|m|a|q|b|k|ly|id|sd|r|rf|pl|ps|pt|pa|pg|pf|pk|s|ch|ct|cd|cs|tr|tl|ts|tx|lw|mo|ln|fl|fi|al|sa|mk):")
     history = re.compile(r"^(hp:\d{1,5}|hx|hxy|h:\d{1,12})$")
     follow = re.compile(r"^(sl|su:\d{1,12})$")
     for data in all_callbacks(kb.playlist_pick_kb(SID, ["a"] * 20, {1}, 1, audio_only=False, limit=0)):
@@ -57,7 +57,14 @@ def test_callbacks_match_handler_regexes():
         for data in all_callbacks(markup):
             assert download.match(data) or data == "ls"
     assert download.match(f"ts:{SID}") and len(f"ts:{SID}".encode()) <= 64
-    assert f"k:{SID}" in all_callbacks(kb.delivered_kb(SID))
+    assert f"mo:{SID}" in all_callbacks(kb.delivered_kb(SID))
+    more = kb.more_kb(SID, chapters=True, transcript=True)
+    assert f"k:{SID}" in all_callbacks(more)
+    for data in all_callbacks(more) + all_callbacks(kb.formats_kb(SID, 1, 3)):
+        assert download.match(data), data
+    langs = [{"code": "en", "name": "English", "original": True}, {"code": "nl", "name": "Dutch"}]
+    for data in all_callbacks(kb.audio_lang_kb(SID, langs, "nl")):
+        assert download.match(data), data
     assert all_callbacks(kb.retry_kb(SID)) == [f"r:{SID}"]
     for data in all_callbacks(kb.history_kb([{"id": 5, "title": "t", "kind": "audio"}] * 8, 8, 40)):
         assert history.match(data) or data in ("x", "xx")

@@ -32,5 +32,29 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Optional: Cloudflare WARP tunnels, so downloads come from Cloudflare addresses instead of your server's.
+  # Start with:  docker compose --profile warp up -d --build
+  # and add to .env:  PROXY_POOL=socks5://warp1:1080,socks5://warp2:1080
+  # Each download takes the next tunnel. Needs Docker on Linux (the tunnels use NET_ADMIN).
+  warp1: &warp
+    image: caomingjun/warp:latest
+    profiles: ["warp"]
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=0
+      - net.ipv4.conf.all.src_valid_mark=1
+    environment:
+      WARP_SLEEP: 2
+    volumes:
+      - warp1-data:/var/lib/cloudflare-warp
+  warp2:
+    <<: *warp
+    volumes:
+      - warp2-data:/var/lib/cloudflare-warp
+
 volumes:
   fetchling-data:
+  warp1-data:
+  warp2-data:

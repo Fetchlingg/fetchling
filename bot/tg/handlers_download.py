@@ -24,14 +24,30 @@ from .ctx import UNLIMITED_HEIGHT, Ctx, UserCtx
 from .i18n import _, _f
 from .pipeline import (EXTRACT_TIMEOUT, access_lost, Pipeline, PlaylistPick, Req, RetryFailed, Session, is_audio_only,
                        spotify_meta)
-from .util import (MAX_URLS_PER_MESSAGE, BLOCKED_ERRORS, chat_action, extract_urls, normalize_url,
+from .util import (fmt_size, MAX_URLS_PER_MESSAGE, BLOCKED_ERRORS, chat_action, extract_urls, normalize_url,
                    parse_cut, strip_urls, with_flood_retry)
 
 log = logging.getLogger(__name__)
 
 STANDARD_HEIGHTS = (2160, 1440, 1080, 720, 480, 360, 240, 144)
 CARD_SESSION = "card"
-DELIVERED_ACTIONS = frozenset({"a", "q", "b", "v", "m", "k", "ly", "id", "ch", "ct", "cd", "cs", "tr", "tl", "tx"})   # buttons that sit under a delivered file
+def _streamable(url: str) -> bool:
+    """A stream link is only useful (and only shown) when the site doesn't tie it to the bot's server:
+    those links carry the server's address and fail anywhere else."""
+    from urllib.parse import parse_qs, urlsplit
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    host = (parts.hostname or "").lower()
+    if host.endswith("googlevideo.com"):
+        return False
+    q = {k.lower() for k in parse_qs(parts.query)}
+    return not ({"ip", "ipbits", "client_ip", "clientip", "ip_address"} & q) and "/ip/" not in parts.path
+
+
+DELIVERED_ACTIONS = frozenset({"a", "q", "b", "v", "m", "k", "ly", "id", "ch", "ct", "cd", "cs", "tr", "tl", "tx",
+                               "mo", "ln", "fl", "fi", "al", "sa", "mk"})   # buttons that sit under a delivered file
 # the reply to the "Clip" button: "1:30-2:45", "90 - 120", "1:30 to 2:45"
 CUT_RANGE_RE = re.compile(r"^\s*\d[\d:.]*\s*(?:-|–|—|to)\s*\d[\d:.]*\s*$", re.IGNORECASE)
 
@@ -143,7 +159,12 @@ class DownloadFlow:
         await self.pipe.request(Req(user, chat_id, norm, choice, reply_to, None, extra_opts))
 
     async def handle_text_urls(self, user: UserCtx, chat_id: int, text: str, reply_to: int | None) -> None:
-        urls = extract_urls(text)[:MAX_URLS_PER_MESSAGE]
+        from ..tags import split_tags
+        text, tags = split_tags(text)
+        from ..bulk import links_from_text
+        urls = links_from_text(text, limit=max(MAX_URLS_PER_MESSAGE, int(getattr(self.ctx.cfg, "bulk_max_links", 20))))
+        for url in urls:
+            self.ctx.set_tags(user.id, normalize_url(url), tags)
         extra_args = ""
         if len(urls) == 1:
             rest = strip_urls(text)
@@ -272,7 +293,8 @@ class DownloadFlow:
                 return
             options, audio_cached = await self.quality_options(user, info)
             sid = ctx.sessions.put(Session(user.id, url, info, extra=CARD_SESSION))
-            markup = kb.quality_kb(sid, options, audio_cached=audio_cached, **pipe.features_for(info))
+            markup = kb.quality_kb(sid, options, audio_cached=audio_cached, **pipe.features_for(info),
+                                   **self.grid_extras(info, ""))
             await self._send_card(chat_id, info, markup, reply_to)
             await ctx.delete(chat_id, status_id)
         except asyncio.CancelledError:
@@ -430,7 +452,7 @@ class DownloadFlow:
 
     async def start_choice(
         self, user: UserCtx, sess: Session, msg: Any, *, kind: str, height: int | None = None,
-        audio_fmt: str | None = None,
+        audio_fmt: str | None = None, mkv: bool = False,
     ) -> None:
         """Start a download from a card / delivered-media button press."""
         ctx = self.ctx
@@ -440,7 +462,113 @@ class DownloadFlow:
         if is_card:
             await ctx.delete(chat_id, msg.id)
         choice = self.pipe.make_choice(user, kind=kind, height=height, audio_fmt=audio_fmt)
+        if sess.alang:   # the audio track chosen in the quality grid
+            choice = dataclasses.replace(choice, alang=sess.alang)
+        if mkv and choice.kind == "video":
+            choice = dataclasses.replace(choice, mkv=True, alang="", as_document=True)   # MKV plays as a file
         await self.pipe.request(Req(user, chat_id, sess.url, choice, reply_to, sess.info))
+
+    @staticmethod
+    def grid_extras(info: Any, alang: str) -> dict:
+        """The audio-track row of the quality grid: only when the video has more than one language."""
+        from .. import formats
+        langs = formats.audio_languages(info.raw) if info is not None and getattr(info, "raw", None) else []
+        return {"audio_langs": langs, "alang": alang}
+
+    FORMATS_PAGE = 8
+
+    async def _ensure_info(self, sess: Session) -> None:
+        if sess.info is None:
+            sess.info = await self.ctx.run_extraction(lambda: self.ctx.downloader.extract(sess.url), EXTRACT_TIMEOUT)
+
+    async def extras_callback(self, q: Any, user: UserCtx, sid: str, sess: Session, msg: Any, action: str,
+                              args: list[str]) -> None:
+        """🔗 Stream link, 📋 All formats (and picking one), 🗣 audio track, 🎞 all tracks in one MKV."""
+        from .. import formats
+        ctx = self.ctx
+        try:
+            await self._ensure_info(sess)
+        except Exception as exc:  # noqa: BLE001
+            await q.answer(texts.error_text(ctx.error_code(exc, "extras")), show_alert=True)
+            return
+        info = sess.info
+        if info is None or info.is_playlist:
+            await q.answer(texts.error_text("unsupported"), show_alert=True)
+            return
+        raw = info.raw or {}
+        if action == "ln":
+            await q.answer()
+            eff = user.settings.effective_quality(user.plan)
+            links = [link for link in formats.direct_links(raw, eff) if _streamable(link["url"])]
+            if not links:
+                await ctx.send(msg.chat.id, _("🔗 This site locks its links to the bot's own server, so they "
+                                              "can't be played anywhere else. Download the file instead."),
+                               None, msg.id)
+                return
+            buttons = [[kb.Btn({"video+audio": _("▶️ Open video"), "video": _("🎬 Open video (no sound)"),
+                                "audio": _("🔊 Open audio")}.get(link["kind"], _("▶️ Open")), url=link["url"])]
+                       for link in links]
+            text = _("🔗 <b>Stream link</b>\nOpen it in VLC, mpv or your browser: long-press the button and copy "
+                     "the link. It stops working after a few hours.")
+            await ctx.send(msg.chat.id, text, kb.Markup(buttons), msg.id)
+        elif action == "fl":
+            rows = formats.format_table(raw, limit=64)
+            if not rows:
+                await q.answer(_("No formats to show."), show_alert=True)
+                return
+            await q.answer()
+            page = int(args[0]) if args and args[0].isdigit() else 0
+            pages = max(1, -(-len(rows) // self.FORMATS_PAGE))
+            page = max(0, min(page, pages - 1))
+            chunk = rows[page * self.FORMATS_PAGE:(page + 1) * self.FORMATS_PAGE]
+            buttons = []
+            for i, r in enumerate(chunk, page * self.FORMATS_PAGE):
+                label = " · ".join(x for x in (r["res"] or r["kind"], r["codec"], r["ext"],
+                                                fmt_size(r["size"]) if r.get("size") else "", r.get("lang") or "") if x)
+                if r["kind"] == "audio":
+                    label = "🔊 " + label
+                buttons.append([kb.Btn(label[:60], callback_data=f"fi:{sid}:{i}")])
+            nav = kb.formats_kb(sid, page, pages).inline_keyboard
+            await ctx.client.edit_message_reply_markup(msg.chat.id, msg.id,
+                                                       reply_markup=kb.Markup(buttons + list(nav)))
+        elif action == "fi":
+            rows = formats.format_table(raw, limit=64)
+            i = int(args[0]) if args and args[0].isdigit() else -1
+            if not 0 <= i < len(rows):
+                await q.answer(_(texts.SESSION_EXPIRED), show_alert=True)
+                return
+            await q.answer(_("⏳ Getting that format…"))
+            fid = rows[i]["id"]
+            kind = "audio" if rows[i]["kind"] == "audio" else "video"
+            spec = f"-f {fid}+ba/{fid}" if rows[i]["kind"] == "video" else f"-f {fid}"
+            from ..downloader import extra_digest, parse_user_args
+            try:
+                opts, norm = parse_user_args(spec, user.id in ctx.cfg.admin_ids)
+            except Exception:  # noqa: BLE001
+                await ctx.send_error(msg.chat.id, "bad_args", reply_to=msg.id)
+                return
+            choice = self.pipe.make_choice(user, kind=kind, extra=extra_digest(norm))
+            ctx.spawn(self.pipe.request(Req(user, msg.chat.id, sess.url, choice, msg.id, info, opts)), "format-pick")
+        elif action == "al":
+            langs = formats.audio_languages(raw)
+            if not langs:
+                await q.answer(_("This video has only one audio track."), show_alert=True)
+                return
+            await q.answer()
+            await ctx.client.edit_message_reply_markup(msg.chat.id, msg.id,
+                                                       reply_markup=kb.audio_lang_kb(sid, langs, sess.alang))
+        elif action == "sa":
+            langs = formats.audio_languages(raw)
+            i = int(args[0]) if args and args[0].isdigit() else -1
+            if not 0 <= i < len(langs):
+                await q.answer()
+                return
+            sess.alang = "" if langs[i].get("original") else langs[i]["code"]
+            await q.answer(_f("🗣 Audio: {name}", name=langs[i]["name"]))
+            await self.show_quality_grid(user, sid, sess, msg)
+        elif action == "mk":
+            await q.answer(_("⏳ Getting every audio track and subtitle…"))
+            ctx.spawn(self.start_choice(user, sess, msg, kind="video", mkv=True), "choice-mkv")
 
     def is_current(self, sess: Session, height: int) -> bool:
         """True when `height` is the quality of the file the grid hangs on (re-sending it would look like a no-op)."""
@@ -467,7 +595,8 @@ class DownloadFlow:
             note = (_f("This video only comes in {quality}.", quality=only) if only
                     else _("This video only comes in one quality."))
         log.info("quality grid: %d option(s)", len(options))
-        markup = kb.quality_kb(sid, options, audio_cached=audio_cached, back=True, **self.pipe.features_for(sess.info))
+        markup = kb.quality_kb(sid, options, audio_cached=audio_cached, back=True, **self.pipe.features_for(sess.info),
+                               **self.grid_extras(sess.info, sess.alang))
         try:
             await ctx.client.edit_message_reply_markup(msg.chat.id, msg.id, reply_markup=markup)
         except tg_errors.MessageNotModified:
@@ -477,7 +606,8 @@ class DownloadFlow:
         except Exception:  # noqa: BLE001 - the media message can't take new buttons: show the grid separately
             log.warning("quality grid: editing buttons of msg %s failed, sending a new message", msg.id, exc_info=True)
             await ctx.send(msg.chat.id, _("🎚 Choose a quality:"),
-                           kb.quality_kb(sid, options, audio_cached=audio_cached, back=False, **self.pipe.features_for(sess.info)), msg.id)
+                           kb.quality_kb(sid, options, audio_cached=audio_cached, back=False, **self.pipe.features_for(sess.info),
+                                         **self.grid_extras(sess.info, sess.alang)), msg.id)
         return None, note
 
 
@@ -526,7 +656,7 @@ def register_download_handlers(app: Client, ctx: Ctx, flow: DownloadFlow | None 
         ok = ctx.user_jobs.cancel(q.data[2:], user.id)
         await q.answer(_(texts.CANCELLING) if ok else _(texts.NO_ACTIVE_JOBS))
 
-    @app.on_callback_query(filters.regex(r"^(v|m|a|q|b|k|ly|id|sd|r|rf|pl|ps|pt|pa|pg|pf|pk|s|ch|ct|cd|cs|tr|tl|ts|tx|lw):"))
+    @app.on_callback_query(filters.regex(r"^(v|m|a|q|b|k|ly|id|sd|r|rf|pl|ps|pt|pa|pg|pf|pk|s|ch|ct|cd|cs|tr|tl|ts|tx|lw|mo|ln|fl|fi|al|sa|mk):"))
     async def choice_cb(client: Client, q: CallbackQuery) -> None:
         user = await ctx.gate(q.from_user, q)
         if user is None:
@@ -587,6 +717,14 @@ def register_download_handlers(app: Client, ctx: Ctx, flow: DownloadFlow | None 
                     await q.answer(note or _("🎚 Pick a quality below."))
                 elif note:
                     await ctx.send(msg.chat.id, f"ℹ️ {note}", None, msg.id)
+            elif action == "mo":   # ➕ More under a delivered file
+                await q.answer()
+                feats = flow.pipe.features_for(sess.info)
+                await ctx.client.edit_message_reply_markup(msg.chat.id, msg.id, reply_markup=kb.more_kb(
+                    sid, chapters=feats.get("chapters", False), transcript=feats.get("transcript", False),
+                    video=sess.kind != "audio"))
+            elif action in ("ln", "fl", "fi", "al", "sa", "mk"):
+                await flow.extras_callback(q, user, sid, sess, msg, action, parts[2:])
             elif action == "b":
                 await q.answer()
                 await ctx.client.edit_message_reply_markup(msg.chat.id, msg.id, reply_markup=kb.delivered_kb(sid, lyrics=bool(sess.music), **flow.pipe.features_for(sess.info)))
@@ -692,6 +830,8 @@ def register_download_handlers(app: Client, ctx: Ctx, flow: DownloadFlow | None 
         except (ValueError, IndexError):
             await q.answer(_(texts.SESSION_EXPIRED), show_alert=True)
 
+    from .archive_bulk import register_archive_bulk
+    register_archive_bulk(app, ctx, flow)        # archives (📦 Unzip) and .txt link lists, before the toolbox
     from .handlers_media import register_media_handlers
     register_media_handlers(app, ctx, flow)
     return flow

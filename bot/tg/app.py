@@ -214,6 +214,8 @@ def build_app(cfg: "Settings", db: "Database", downloader: "Downloader", cookies
     register_self_guard(client)
     register_admin_handlers(client, ctx)
     register_access_gate(client, ctx)          # not the owner and not granted -> "private bot" card, nothing else
+    from .join_and_groups import register_join_and_groups
+    register_join_and_groups(client, ctx, flow)  # optional JOIN_CHANNEL, ALLOWED_GROUPS
     register_user_handlers(client, ctx, flow)
     register_download_handlers(client, ctx, flow)
     flow.live.register(client)

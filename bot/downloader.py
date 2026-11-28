@@ -130,7 +130,10 @@ def section_bounds(section: str) -> tuple[float, float] | None:
 
 _TOKEN_RE = re.compile(
     r"^(?:v(?P<h>\d{1,5})|a\.(?P<af>[a-z0-9]{3,5}))"
-    r"(?P<flags>(?:\.(?:d|sb|s))*)"
+    r"(?P<flags>(?:\.(?:d|sb|s|k))*)"
+    r"(?:\.al=(?P<al>[A-Za-z0-9-]{1,12}))?"
+    r"(?:\.c=(?P<c>avc|av1|vp9))?"
+    r"(?:\.sl=(?P<sl>[a-z0-9+-]{1,24}))?"
     r"(?:\.(?:t=(?P<t>[0-9]+(?:\.[0-9])?-(?:[0-9]+(?:\.[0-9])?)?)|T=(?P<T>[0-9a-z]+-[0-9a-z]*)))?"
     r"(?:\.x=(?P<x>[0-9a-f]{1,10}))?$"
 )
@@ -146,6 +149,10 @@ class Choice:
     subs: bool = False           # embed subtitles (en + original) into mp4
     section: str = ""            # "" or "START-END" seconds (0.1 s precision)
     extra: str = ""              # sha1[:10] of normalized extra user args
+    alang: str = ""              # audio language (dubbed track), "" = the original
+    codec: str = ""              # video only: "" | avc | av1 | vp9 (a preference, falls back)
+    mkv: bool = False            # video only: every audio language + subtitles in one MKV
+    slangs: str = ""             # subtitle languages, "en+nl" ("" = English + the original)
 
     def __post_init__(self):
         if self.kind not in ("video", "audio"):
@@ -156,11 +163,21 @@ class Choice:
             raise ValueError(f"bad audio format {self.audio_fmt!r}")
         if self.extra and not re.fullmatch(r"[0-9a-f]{1,10}", self.extra):
             raise ValueError("bad extra digest")
+        if self.alang and not re.fullmatch(r"[A-Za-z0-9-]{1,12}", self.alang):
+            raise ValueError("bad audio language")
+        if self.codec not in ("", "avc", "av1", "vp9"):
+            raise ValueError("bad codec")
+        if self.slangs and not re.fullmatch(r"[a-z0-9-]{1,10}(?:\+[a-z0-9-]{1,10}){0,3}", self.slangs):
+            raise ValueError("bad subtitle languages")
         object.__setattr__(self, "section", normalize_section(self.section))
         if self.kind == "video":  # keep equality stable: audio_fmt is meaningless for video
             object.__setattr__(self, "audio_fmt", "m4a")
         else:
             object.__setattr__(self, "height", 0)
+            object.__setattr__(self, "codec", "")
+            object.__setattr__(self, "mkv", False)
+        if not self.subs and not self.mkv:
+            object.__setattr__(self, "slangs", "")
 
     def token(self) -> str:
         parts = [f"v{self.height}"] if self.kind == "video" else ["a", self.audio_fmt]
@@ -170,6 +187,16 @@ class Choice:
             parts.append("sb")
         if self.subs:
             parts.append("s")
+        if self.mkv:
+            parts.append("k")
+        opt = ""
+        if self.alang:
+            opt += f".al={self.alang}"
+        if self.codec:
+            opt += f".c={self.codec}"
+        if self.slangs:
+            opt += f".sl={self.slangs}"
+        parts[-1] += opt
         tail = ""
         if self.section:
             tail += f".t={self.section}"
@@ -180,11 +207,13 @@ class Choice:
             a, b = section_bounds(self.section)  # type: ignore[misc]
             comp = f"{_b36(round(a * 10))}-{_b36(round(b * 10)) if b != float('inf') else ''}"
             tok = ".".join(parts) + f".T={comp}" + (f".x={self.extra}" if self.extra else "")
+        if len(tok) > 64:
+            raise ValueError("choice too long")
         return tok
 
     @staticmethod
     def parse(token: str) -> "Choice":
-        if not isinstance(token, str) or len(token) > 64:
+        if not isinstance(token, str) or len(token) > 80:
             raise ValueError("bad token")
         m = _TOKEN_RE.match(token)
         if not m:
@@ -197,8 +226,9 @@ class Choice:
             a, _, b = m.group("T").partition("-")
             section = f"{int(a, 36) / 10}-{int(b, 36) / 10 if b else ''}"
         kw: dict[str, Any] = dict(
-            as_document="d" in flags, sponsorblock="sb" in flags, subs="s" in flags,
-            section=section, extra=m.group("x") or "",
+            as_document="d" in flags, sponsorblock="sb" in flags, subs="s" in flags, mkv="k" in flags,
+            section=section, extra=m.group("x") or "", alang=m.group("al") or "", codec=m.group("c") or "",
+            slangs=m.group("sl") or "",
         )
         if m.group("h") is not None:
             return Choice("video", height=int(m.group("h")), **kw)
@@ -1152,6 +1182,10 @@ class Downloader:
     def _proxy_for(self, youtube: bool) -> str | None:
         if youtube and self.cfg.youtube_proxy:
             return self.cfg.youtube_proxy
+        pool = tuple(getattr(self.cfg, "proxy_pool", ()) or ())
+        if pool:   # e.g. several Cloudflare WARP tunnels: each download takes the next one (a fresh address)
+            self._pool_i = (getattr(self, "_pool_i", -1) + 1) % len(pool)
+            return pool[self._pool_i]
         return self.cfg.proxy
 
     def _common_opts(self, *, youtube: bool, proxy: str | None, cookiefile: Path | None, url: str | None = None) -> dict:
@@ -1474,7 +1508,7 @@ class Downloader:
         Skipped when a proxy is set: the probe would otherwise show the media host this server's own address."""
         cfg = getattr(self, "cfg", None)
         if f.get("filesize") or f.get("requested_formats") or any(
-                getattr(cfg, k, None) for k in ("proxy", "youtube_proxy", "fallback_proxy")):
+                getattr(cfg, k, None) for k in ("proxy", "youtube_proxy", "fallback_proxy", "proxy_pool")):
             return f
         u = f.get("url") or ""
         try:
@@ -1605,6 +1639,8 @@ class Downloader:
             # (unlike webm/opus) ffmpeg section cuts of DASH m4a keep correct durations.
             o["format"] = ("bestaudio[acodec=opus]/bestaudio/best" if codec == "opus"
                            else "bestaudio[ext=m4a]/bestaudio/best")
+            if choice.alang:   # a dubbed track: that language first, the usual pick otherwise
+                o["format"] = f"ba[language={choice.alang}]/" + o["format"]
             o["fixup"] = "never"
             ep = {"key": "FFmpegExtractAudio", "preferredcodec": codec, "nopostoverwrites": False}
             if codec == "mp3":
@@ -1612,15 +1648,29 @@ class Downloader:
             pps.append(ep)
         else:
             cap = min(choice.height or 99999, max_height or 99999)
-            sort = [f"res:{cap}" if cap < 99999 else "res", "vcodec:h264", "acodec:aac", "ext:mp4:m4a"]
-            fmt = "bv*+ba/b"
-            o["format"] = fmt
+            vsort = {"av1": "vcodec:av01", "vp9": "vcodec:vp9"}.get(choice.codec, "vcodec:h264")
+            sort = [f"res:{cap}" if cap < 99999 else "res", vsort, "acodec:aac", "ext:mp4:m4a"]
+            from . import formats
+            if choice.mkv:   # every audio language (up to 4) and the chosen subtitles in one MKV
+                langs = [a["code"] for a in formats.audio_languages(info.raw if info else {})][:4]
+                o["format"] = formats.multi_audio_selector(cap if cap < 99999 else 0, langs, choice.codec)
+                o["allow_multiple_audio_streams"] = True
+                o["merge_output_format"] = "mkv"
+            elif choice.alang or choice.codec:
+                o["format"] = formats.video_selector(cap if cap < 99999 else 0, choice.codec, choice.alang)
+                o["merge_output_format"] = "mkv" if choice.codec in ("av1", "vp9") else "mp4"
+            else:
+                o["format"] = "bv*+ba/b"
+                o["merge_output_format"] = "mp4"
             o["format_sort"] = sort
-            o["merge_output_format"] = "mp4"
-            if choice.subs:
-                o.update(writesubtitles=True, writeautomaticsub=True, subtitleslangs=self._sub_langs(info),
+            if choice.subs or choice.mkv:
+                langs = choice.slangs.split("+") if choice.slangs else self._sub_langs(info)
+                o.update(writesubtitles=True, writeautomaticsub=True, subtitleslangs=langs,
                          subtitlesformat="srt/vtt/best")
                 pps.append({"key": "FFmpegEmbedSubtitle", "already_have_subtitle": False})
+            if choice.mkv:   # name every audio track's language, so players show "Deutsch" instead of "Track 3"
+                pps.append({"key": "FFmpegMetadata", "add_metadata": True, "add_chapters": False,
+                            "add_infojson": False})
         if sb:
             pps.insert(0, {"key": "SponsorBlock", "categories": set(SB_CATEGORIES),
                            "api": "https://sponsor.ajay.app", "when": "after_filter"})

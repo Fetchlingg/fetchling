@@ -158,16 +158,31 @@ async def amain() -> None:
 def install_network_guard(cfg) -> None:
     """Before anything connects: no connections to private/loopback addresses except configured services."""
     from .netguard import install_connect_guard, set_download_proxy
-    set_download_proxy(getattr(cfg, "proxy", None))
+    set_download_proxy(getattr(cfg, "proxy", None) or next(iter(getattr(cfg, "proxy_pool", ()) or ()), None))
     install_connect_guard([getattr(cfg, k, None) for k in (
         "proxy", "youtube_proxy", "fallback_proxy", "pot_provider_url", "cobalt_api_url", "translate_api_url",
-        "stt_api_url")])
+        "stt_api_url")] + list(getattr(cfg, "proxy_pool", ()) or ()))
+
+
+def _fast_event_loop():
+    """uvloop (Linux/macOS) makes the event loop noticeably faster; without it the normal loop is used."""
+    if sys.platform == "win32" or os.environ.get("FETCHLING_NO_UVLOOP"):
+        return None
+    try:
+        import uvloop  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    return uvloop.new_event_loop
 
 
 def main() -> None:
     install_network_guard(load_settings())
+    loop_factory = _fast_event_loop()
     try:
-        asyncio.run(amain())
+        if loop_factory is not None:
+            asyncio.run(amain(), loop_factory=loop_factory)
+        else:
+            asyncio.run(amain())
     except KeyboardInterrupt:
         pass
 

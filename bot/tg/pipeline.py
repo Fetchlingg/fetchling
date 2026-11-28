@@ -75,6 +75,7 @@ class Session:
     music: dict | None = None                  # song identity only; never lyrics text
     kind: str = "video"                        # what the delivered file is: "video" | "audio" (for the Clip button)
     transcript: dict | None = None             # cleaned cues, bounded by the caption fetch size/session TTL
+    alang: str = ""                            # audio track picked in the quality grid ("" = original)
 
 
 @dataclass
@@ -90,6 +91,11 @@ class Req:
     quiet: bool = False                        # background delivery (subscriptions): no error messages, just logs
     remembered: bool = False                   # set once the history entry for this delivery was written
     resaved: bool = False                      # a restart refused it and saved it again for after the restart
+
+
+def _sub_langs_token(value: str) -> str:
+    """Settings value -> Choice.slangs ("orig" becomes yt-dlp's original-language marker later)."""
+    return value if value else ""
 
 
 def _msg_id(message: Any) -> int:
@@ -176,13 +182,18 @@ class Pipeline:
         section: str = "", extra: str = "",
     ) -> Choice:
         s, plan = user.settings, user.plan
+        adv = bool(getattr(s, "advanced", False))   # the extra preferences only count in Advanced mode
+        alang = (getattr(s, "audio_lang", "") or "") if adv else ""
+        alang = "" if alang == "orig" else alang
+        slangs = _sub_langs_token(getattr(s, "sub_langs", "") if adv else "")
         if kind == "audio":
             return Choice(kind="audio", audio_fmt=audio_fmt or s.audio, as_document=s.doc, sponsorblock=s.sb,
-                          section=section, extra=extra)
+                          section=section, extra=extra, alang=alang)
         q = s.quality if height is None else height
         eff = q if plan.max_height >= UNLIMITED_HEIGHT else min(q or plan.max_height, plan.max_height)
         return Choice(kind="video", height=eff, as_document=s.doc, sponsorblock=s.sb, subs=s.subs,
-                      section=section, extra=extra)
+                      section=section, extra=extra, alang=alang,
+                      codec=(getattr(s, "codec", "") or "") if adv else "", slangs=slangs if s.subs else "")
 
     @staticmethod
     def adapt_choice(choice: Choice, base: str) -> Choice:
@@ -305,11 +316,25 @@ class Pipeline:
                 return None
         return [i for i in ids if i]
 
+    def _tagged(self, req: Req, caption: str) -> str:
+        """#tags the person wrote next to the link go under the caption (and into their history)."""
+        tags_for = getattr(self.ctx, "tags_for", None)
+        tags = tags_for(req.user.id, req.url) if tags_for else []
+        if not tags:
+            return caption
+        from ..tags import format_tags
+        return (caption + "\n" + texts.esc(format_tags(tags))).strip()[:1024]
+
     async def remember(self, req: Req, key: str, msg_ids: list[int] | None, title: str | None, kind: str) -> None:
         """Write a private history entry for what was just delivered to the user (never fails the delivery)."""
         if not msg_ids or req.chat_id != req.user.id:  # history is for the user's own private chat only
             return
         try:
+            tags_for = getattr(self.ctx, "tags_for", None)
+            tags = tags_for(req.user.id, req.url) if tags_for else []
+            if tags:
+                from ..tags import format_tags
+                title = f"{title or ''} {format_tags(tags)}".strip()
             await self.ctx.db.history_add(req.user.id, req.chat_id, msg_ids, req.url, key, title, kind)
             req.remembered = True
         except Exception:  # noqa: BLE001
@@ -338,8 +363,9 @@ class Pipeline:
             t = time.monotonic()
             if access_lost(self.ctx, req.user):   # /revoke landed during the cache lookup
                 return "blocked"
+            send_media = [{**m, "cap": self._tagged(req, m["cap"])} if m.get("cap") else m for m in media]
             try:
-                ids = await self.send_cached(req.chat_id, media, markup, req.reply_to, user=req.user)
+                ids = await self.send_cached(req.chat_id, send_media, markup, req.reply_to, user=req.user)
             except UserFacingError as exc:
                 if exc.code == "cancelled":
                     return "blocked"
@@ -728,7 +754,7 @@ class Pipeline:
         total = len(result.files)
 
         def cap(i: int, n: int) -> str:
-            return texts.caption(title, meta, (i, n))
+            return self._tagged(req, texts.caption(title, meta, (i, n)))
 
         music = None
         if result.kind == "audio" and result.title and result.performer:
@@ -801,7 +827,7 @@ class Pipeline:
             run.state.phase = "uploading"
             n = len(album.items)
             label = _f("🖼 {n} items", n=n) if n > 1 else (_("🖼 Photo") if album.items[0][1] == "photo" else "")
-            cap = texts.caption(album.title, label)
+            cap = self._tagged(req, texts.caption(album.title, label))
             items: list[tuple[Any, str]] = [
                 (p, "document" if req.choice.as_document or (k == "photo" and p.stat().st_size > PHOTO_LIMIT)
                  else k) for p, k in album.items]
