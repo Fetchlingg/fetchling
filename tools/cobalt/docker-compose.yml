@@ -1,0 +1,28 @@
+# Optional. Nothing in this repository starts this service automatically. See README.md here.
+services:
+  cobalt:
+    # Tested 11.7.1. Update deliberately after reviewing upstream changes.
+    image: ghcr.io/imputnet/cobalt@sha256:28540f81d2cffbd9d089c08438e39a7689a7cee7e9a5b0f60de93a22d19f5dbe
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:19004:9000"
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 96
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      API_URL: "http://127.0.0.1:19004/"
+      API_PORT: "9000"
+      DURATION_LIMIT: "600"
+      PROCESSING_PRIORITY: "15"
+      TUNNEL_LIFESPAN: "90"
+      RATELIMIT_MAX: "20"
+      DISABLED_SERVICES: "bilibili,bluesky,dailymotion,facebook,loom,ok,pinterest,newgrounds,reddit,rutube,snapchat,soundcloud,streamable,tumblr,twitch,vimeo,vk,youtube"
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"

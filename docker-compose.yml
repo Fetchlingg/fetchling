@@ -1,0 +1,36 @@
+# Fetchling with Docker:
+#   1. [ -e .env ] || install -m 600 .env.example .env   then fill in BOT_TOKEN, API_ID, API_HASH, OWNER_ID
+#   2. docker compose up -d --build
+#   3. docker compose logs -f bot
+# Data (database, Telegram session, cookies, downloads) lives in the Docker volume "fetchling-data".
+# Add cookies by sending the file to the bot with the caption /cookies.
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      BOT_HOME: /data
+      # the YouTube PO token helper below; overrides POT_PROVIDER_URL from .env
+      POT_PROVIDER_URL: http://pot:4416
+    volumes:
+      - fetchling-data:/data
+      # optional extra yt-dlp options: uncomment after creating ytdlp.json next to this file
+      # - ./ytdlp.json:/app/ytdlp.json:ro
+    depends_on:
+      - pot
+    stop_grace_period: 330s
+    security_opt:
+      - no-new-privileges:true
+    # The optional cobalt fallback (tools/cobalt) needs http://127.0.0.1, so it is not wired up
+    # in this Docker setup. Use the normal Linux install (setup.sh) if you want it.
+
+  pot:
+    # YouTube proof-of-origin token helper (bgutil). Pinned digest; update deliberately.
+    image: brainicism/bgutil-ytdlp-pot-provider@sha256:addc137188b8f2be54b17bb0a919a3847cd417d143162e74d2fe9b410e586bcd
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  fetchling-data:

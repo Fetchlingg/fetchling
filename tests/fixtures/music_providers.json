@@ -1,0 +1,1079 @@
+{
+  "deezer_track": {
+    "id": 3135556,
+    "title": "Harder, Better, Faster, Stronger",
+    "duration": 226,
+    "artist": {
+      "id": 27,
+      "name": "Daft Punk",
+      "link": "https://www.deezer.com/artist/27",
+      "share": "https://www.deezer.com/artist/27?utm_source=deezer&utm_content=artist-27&utm_term=0_1794354011&utm_medium=web",
+      "picture": "https://api.deezer.com/artist/27/image",
+      "picture_small": "https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/56x56-000000-80-0-0.jpg",
+      "picture_medium": "https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/250x250-000000-80-0-0.jpg",
+      "picture_big": "https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/500x500-000000-80-0-0.jpg",
+      "picture_xl": "https://cdn-images.dzcdn.net/images/artist/638e69b9caaf9f9f3f8826febea7b543/1000x1000-000000-80-0-0.jpg",
+      "radio": true,
+      "tracklist": "https://api.deezer.com/artist/27/top?limit=50",
+      "type": "artist"
+    },
+    "album": {
+      "id": 302127,
+      "title": "Discovery",
+      "link": "https://www.deezer.com/album/302127",
+      "cover": "https://api.deezer.com/album/302127/image",
+      "cover_small": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/56x56-000000-80-0-0.jpg",
+      "cover_medium": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/250x250-000000-80-0-0.jpg",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/500x500-000000-80-0-0.jpg",
+      "cover_xl": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/1000x1000-000000-80-0-0.jpg",
+      "md5_image": "5718f7c81c27e0b2417e2a4c45224f8a",
+      "release_date": "2001-03-07",
+      "tracklist": "https://api.deezer.com/album/302127/tracks",
+      "type": "album"
+    }
+  },
+  "deezer_album": {
+    "id": 302127,
+    "title": "Discovery",
+    "nb_tracks": 14
+  },
+  "deezer_album_rows": [
+    {
+      "id": 3135553,
+      "title": "One More Time",
+      "duration": 320,
+      "artist": {
+        "id": 27,
+        "name": "Daft Punk",
+        "tracklist": "https://api.deezer.com/artist/27/top?limit=50",
+        "type": "artist"
+      },
+      "album": {
+        "id": 302127,
+        "title": "Discovery",
+        "cover": "https://api.deezer.com/album/302127/image",
+        "cover_small": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/56x56-000000-80-0-0.jpg",
+        "cover_medium": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/250x250-000000-80-0-0.jpg",
+        "cover_big": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/500x500-000000-80-0-0.jpg",
+        "cover_xl": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/1000x1000-000000-80-0-0.jpg",
+        "md5_image": "5718f7c81c27e0b2417e2a4c45224f8a",
+        "tracklist": "https://api.deezer.com/album/302127/tracks",
+        "type": "album"
+      }
+    },
+    {
+      "id": 3135554,
+      "title": "Aerodynamic",
+      "duration": 212,
+      "artist": {
+        "id": 27,
+        "name": "Daft Punk",
+        "tracklist": "https://api.deezer.com/artist/27/top?limit=50",
+        "type": "artist"
+      },
+      "album": {
+        "id": 302127,
+        "title": "Discovery",
+        "cover": "https://api.deezer.com/album/302127/image",
+        "cover_small": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/56x56-000000-80-0-0.jpg",
+        "cover_medium": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/250x250-000000-80-0-0.jpg",
+        "cover_big": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/500x500-000000-80-0-0.jpg",
+        "cover_xl": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/1000x1000-000000-80-0-0.jpg",
+        "md5_image": "5718f7c81c27e0b2417e2a4c45224f8a",
+        "tracklist": "https://api.deezer.com/album/302127/tracks",
+        "type": "album"
+      }
+    }
+  ],
+  "deezer_playlist": {
+    "id": 908622995,
+    "title": "En mode 60",
+    "nb_tracks": 50
+  },
+  "deezer_playlist_rows": [
+    {
+      "id": 116348632,
+      "title": "Hey Jude (Remastered 2015)",
+      "duration": 429,
+      "artist": {
+        "id": 1,
+        "name": "The Beatles",
+        "link": "https://www.deezer.com/artist/1",
+        "tracklist": "https://api.deezer.com/artist/1/top?limit=50",
+        "type": "artist"
+      },
+      "album": {
+        "id": 12047956,
+        "title": "1 (Remastered 2015)",
+        "upc": "602547673503",
+        "cover": "https://api.deezer.com/album/12047956/image",
+        "cover_small": "https://cdn-images.dzcdn.net/images/cover/c65b3bd84e81056e060be144381c06c8/56x56-000000-80-0-0.jpg",
+        "cover_medium": "https://cdn-images.dzcdn.net/images/cover/c65b3bd84e81056e060be144381c06c8/250x250-000000-80-0-0.jpg",
+        "cover_big": "https://cdn-images.dzcdn.net/images/cover/c65b3bd84e81056e060be144381c06c8/500x500-000000-80-0-0.jpg",
+        "cover_xl": "https://cdn-images.dzcdn.net/images/cover/c65b3bd84e81056e060be144381c06c8/1000x1000-000000-80-0-0.jpg",
+        "md5_image": "c65b3bd84e81056e060be144381c06c8",
+        "tracklist": "https://api.deezer.com/album/12047956/tracks",
+        "type": "album"
+      }
+    },
+    {
+      "id": 92551068,
+      "title": "What a Wonderful World (Remastered)",
+      "duration": 140,
+      "artist": {
+        "id": 2337,
+        "name": "Louis Armstrong",
+        "link": "https://www.deezer.com/artist/2337",
+        "tracklist": "https://api.deezer.com/artist/2337/top?limit=50",
+        "type": "artist"
+      },
+      "album": {
+        "id": 9392704,
+        "title": "Georgia on My Mind (Remastered)",
+        "upc": "8433391178164",
+        "cover": "https://api.deezer.com/album/9392704/image",
+        "cover_small": "https://cdn-images.dzcdn.net/images/cover/9e92eafc4763ff46daa2e17b6df33717/56x56-000000-80-0-0.jpg",
+        "cover_medium": "https://cdn-images.dzcdn.net/images/cover/9e92eafc4763ff46daa2e17b6df33717/250x250-000000-80-0-0.jpg",
+        "cover_big": "https://cdn-images.dzcdn.net/images/cover/9e92eafc4763ff46daa2e17b6df33717/500x500-000000-80-0-0.jpg",
+        "cover_xl": "https://cdn-images.dzcdn.net/images/cover/9e92eafc4763ff46daa2e17b6df33717/1000x1000-000000-80-0-0.jpg",
+        "md5_image": "9e92eafc4763ff46daa2e17b6df33717",
+        "tracklist": "https://api.deezer.com/album/9392704/tracks",
+        "type": "album"
+      }
+    }
+  ],
+  "tidal_track": "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@id\":\"https://tidal.com/track/357568543\",\"@type\":\"MusicRecording\",\"url\":\"https://tidal.com/track/357568543\",\"byArtist\":[{\"@id\":\"https://tidal.com/artist/vark/17975817\",\"@type\":\"MusicGroup\",\"name\":\"Vark\",\"url\":\"https://tidal.com/artist/vark/17975817\"}],\"duration\":\"PT2M47S\",\"image\":\"https://resources.tidal.com/images/7a093598/6648/440d/a180/abf89aba15b7/640x640.jpg\",\"inAlbum\":{\"@id\":\"https://tidal.com/album/toxic-man/357568535\",\"@type\":\"MusicAlbum\",\"name\":\"Toxic Man\",\"url\":\"https://tidal.com/album/toxic-man/357568535\"},\"isrcCode\":\"QZK6P2438074\",\"name\":\"Cant Cuff\"}</script>",
+  "tidal_album": "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@id\":\"https://tidal.com/album/toxic-man/357568535\",\"@type\":\"MusicAlbum\",\"url\":\"https://tidal.com/album/toxic-man/357568535\",\"byArtist\":[{\"@id\":\"https://tidal.com/artist/vark/17975817\",\"@type\":\"MusicGroup\",\"name\":\"Vark\",\"url\":\"https://tidal.com/artist/vark/17975817\"}],\"datePublished\":\"2024-04-20\",\"image\":\"https://resources.tidal.com/images/7a093598/6648/440d/a180/abf89aba15b7/640x640.jpg\",\"name\":\"Toxic Man\"}</script>",
+  "matching": [
+    {
+      "song": "The Weeknd - Blinding Lights",
+      "ytdlp": {
+        "seconds": 0.96,
+        "rows": [
+          {
+            "title": "The Weeknd - Blinding Lights (Official Video)",
+            "uploader": "The Weeknd",
+            "duration": 263,
+            "id": "4NRXx6U8ABQ",
+            "score": 20.0,
+            "candidate_score": 20.0
+          },
+          {
+            "title": "The Weeknd - Blinding Lights (Official Audio)",
+            "uploader": "The Weeknd",
+            "duration": 204,
+            "id": "fHI8X4OXluQ",
+            "score": 98.0,
+            "candidate_score": 101.0
+          },
+          {
+            "title": "The Weeknd - Blinding Lights (Lyrics)",
+            "uploader": "7clouds Indie",
+            "duration": 201,
+            "id": "BwX8OS4cegU",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Blinding Lights by The Weeknd",
+            "uploader": "ButenkoDV",
+            "duration": 205,
+            "id": "JaOgQQKG_Ls",
+            "score": 96.0,
+            "candidate_score": 96.0
+          },
+          {
+            "title": "The Weeknd - Blinding Lights (Live On The 2020 MTV VMAs)",
+            "uploader": "The Weeknd",
+            "duration": 199,
+            "id": "ewfdRy5jfF8",
+            "score": 50.0,
+            "candidate_score": 50.0
+          }
+        ]
+      },
+      "ytmusicapi": {
+        "seconds": 0.74,
+        "rows": [
+          {
+            "title": "Blinding Lights",
+            "uploader": "The Weeknd",
+            "duration": 202,
+            "id": "J7p4bzqLvCw",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Blinding Lights (Techno)",
+            "uploader": "Astech",
+            "duration": 105,
+            "id": "sTugUINKsM4",
+            "score": -10.0,
+            "candidate_score": -10.0
+          },
+          {
+            "title": "Blinding Lights",
+            "uploader": "Louie Ashley",
+            "duration": 275,
+            "id": "F-5BRMqc0lc",
+            "score": -10.0,
+            "candidate_score": -10.0
+          },
+          {
+            "title": "Blinding Lights - Cover Espa\u00f1ol (feat. Ms. Icecream)",
+            "uploader": "UKD Recording Studio",
+            "duration": 220,
+            "id": "-zMaX1gvQQk",
+            "score": -14.0,
+            "candidate_score": -14.0
+          },
+          {
+            "title": "Die For You",
+            "uploader": "The Weeknd",
+            "duration": 261,
+            "id": "mTLQhPFx2nM",
+            "score": 0.0,
+            "candidate_score": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "song": "Ed Sheeran - Shape of You",
+      "ytdlp": {
+        "seconds": 0.78,
+        "rows": [
+          {
+            "title": "Ed Sheeran - Shape of You (Official Music Video)",
+            "uploader": "Ed Sheeran",
+            "duration": 264,
+            "id": "JGwWNGJdvx8",
+            "score": 46.0,
+            "candidate_score": 46.0
+          },
+          {
+            "title": "Ed Sheeran - Shape of You (Lyrics)",
+            "uploader": "7clouds",
+            "duration": 232,
+            "id": "liTfD88dbCo",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Ed Sheeran - Shape Of You [Official Lyric Video]",
+            "uploader": "Ed Sheeran",
+            "duration": 235,
+            "id": "_dK2tDK9grQ",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Ed Sheeran \u2013 Shape of You (Lyrics)",
+            "uploader": "Latin City",
+            "duration": 234,
+            "id": "erd3fTm-2t8",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Ed Sheeran - Shape of You (The Biggest Weekend)",
+            "uploader": "BBC Radio 1",
+            "duration": 282,
+            "id": "Svtr-p4mrQ8",
+            "score": 20.0,
+            "candidate_score": 20.0
+          }
+        ]
+      },
+      "ytmusicapi": {
+        "seconds": 0.33,
+        "rows": [
+          {
+            "title": "Shape of You",
+            "uploader": "Ed Sheeran",
+            "duration": 234,
+            "id": "xTvyyoF_LZY",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Shape Of You (Ultra Slowed) - TikTok Remix",
+            "uploader": "Mzlznzz, tired bunny",
+            "duration": 314,
+            "id": "TzBE0HAnYpU",
+            "score": -110.0,
+            "candidate_score": -110.0
+          },
+          {
+            "title": "SHAPE OF YOU FUNK (Speed Up)",
+            "uploader": "fennecxx, akrai",
+            "duration": 112,
+            "id": "2ncYZrqgntY",
+            "score": -10.0,
+            "candidate_score": -10.0
+          },
+          {
+            "title": "Shape of you (Remix)",
+            "uploader": "Dj R'an",
+            "duration": 224,
+            "id": "c4hAsW9vhWU",
+            "score": 6.0,
+            "candidate_score": 6.0
+          },
+          {
+            "title": "Shape of You",
+            "uploader": "Walk Off the Earth",
+            "duration": 205,
+            "id": "mglIF1SugnE",
+            "score": 18.0,
+            "candidate_score": 18.0
+          }
+        ]
+      }
+    },
+    {
+      "song": "Michael Jackson - Billie Jean",
+      "ytdlp": {
+        "seconds": 0.81,
+        "rows": [
+          {
+            "title": "Michael Jackson - Billie Jean (Official Video)",
+            "uploader": "Michael Jackson",
+            "duration": 296,
+            "id": "Zi_XLOBDo_Y",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Michael Jackson - Billie Jean (Live) - 1983",
+            "uploader": "allanwv",
+            "duration": 299,
+            "id": "tSi6Dn1H36Y",
+            "score": 46.0,
+            "candidate_score": 46.0
+          },
+          {
+            "title": "Billie Jean - Michael Jackson (Lyrics)",
+            "uploader": "Pizza Music",
+            "duration": 295,
+            "id": "QRidtXn0u7k",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Michael Jackson - Billie Jean - Live Munich 1997 - Widescreen HD",
+            "uploader": "LiveMJHD",
+            "duration": 638,
+            "id": "VOj_xsc-EBM",
+            "score": -30.0,
+            "candidate_score": -30.0
+          },
+          {
+            "title": "Michael Jackson - Billie Jean (Live 2001 HD)",
+            "uploader": "Andrew Lucas",
+            "duration": 487,
+            "id": "Fv2vixtkFu0",
+            "score": -30.0,
+            "candidate_score": -30.0
+          }
+        ]
+      },
+      "ytmusicapi": {
+        "seconds": 0.42,
+        "rows": [
+          {
+            "title": "Billie Jean",
+            "uploader": "Michael Jackson",
+            "duration": 295,
+            "id": "Kr4EQDVETuA",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Heaven Can Wait",
+            "uploader": "Michael Jackson",
+            "duration": 289,
+            "id": "8Gl9h5FZdxk",
+            "score": 0.0,
+            "candidate_score": 0.0
+          },
+          {
+            "title": "Black or White (Single Version)",
+            "uploader": "Michael Jackson",
+            "duration": 199,
+            "id": "YP3W-E0OamU",
+            "score": 0.0,
+            "candidate_score": 0.0
+          },
+          {
+            "title": "Billie Jean",
+            "uploader": "First to Eleven",
+            "duration": 272,
+            "id": "o4UfQiol5C4",
+            "score": 32.0,
+            "candidate_score": 32.0
+          },
+          {
+            "title": "Billie Jean (Prog Metal)",
+            "uploader": "Records4Fun",
+            "duration": 214,
+            "id": "Uukg-k4WbHQ",
+            "score": -10.0,
+            "candidate_score": -10.0
+          }
+        ]
+      }
+    },
+    {
+      "song": "Adele - Rolling in the Deep",
+      "ytdlp": {
+        "seconds": 0.84,
+        "rows": [
+          {
+            "title": "Adele - Rolling in the Deep (Official Music Video)",
+            "uploader": "Adele",
+            "duration": 234,
+            "id": "rYEDA3JcQqw",
+            "score": 94.0,
+            "candidate_score": 94.0
+          },
+          {
+            "title": "Adele - Rolling In The Deep (Tradu\u00e7\u00e3o/Legendado) (Live An Audience With Adele)",
+            "uploader": "M.T.V Tradu\u00e7\u00f5es",
+            "duration": 242,
+            "id": "2kRaPCY70-U",
+            "score": 28.0,
+            "candidate_score": 28.0
+          },
+          {
+            "title": "adele - Rolling in the deep ll LYRICS",
+            "uploader": "MUSICRAFT",
+            "duration": 231,
+            "id": "1CigMPtm4FM",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Adele - Rolling In The Deep",
+            "uploader": "Adele - Topic",
+            "duration": 228,
+            "id": "bDtjO-R0QSo",
+            "score": 105.0,
+            "candidate_score": 108.0
+          },
+          {
+            "title": "Adele - Rolling in the deep - LIVE  3FM",
+            "uploader": "TheTudodetudo",
+            "duration": 250,
+            "id": "1_S0JYS4KT4",
+            "score": 12.0,
+            "candidate_score": 12.0
+          }
+        ]
+      },
+      "ytmusicapi": {
+        "seconds": 0.34,
+        "rows": [
+          {
+            "title": "Rolling in the Deep",
+            "uploader": "Adele",
+            "duration": 229,
+            "id": "4ujBQOzs6Lw",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Rolling in the Deep",
+            "uploader": "Ana Paula Parejas Antelo",
+            "duration": 230,
+            "id": "zDGPEMAzz1w",
+            "score": 70.0,
+            "candidate_score": 70.0
+          },
+          {
+            "title": "Rolling in the Deep",
+            "uploader": "Simply Three",
+            "duration": 254,
+            "id": "Bdoza8km53s",
+            "score": 24.0,
+            "candidate_score": 24.0
+          },
+          {
+            "title": "Rolling In the Deep (The Aretha Version) (Mario Winans Remix)",
+            "uploader": "Aretha Franklin",
+            "duration": 221,
+            "id": "BY8LnP58pcs",
+            "score": 12.0,
+            "candidate_score": 12.0
+          },
+          {
+            "title": "Rolling In The Deep",
+            "uploader": "Twinkle Twinkle Little Rock Star",
+            "duration": 253,
+            "id": "xMXGLK4ptHI",
+            "score": 26.0,
+            "candidate_score": 26.0
+          }
+        ]
+      }
+    },
+    {
+      "song": "Harry Styles - As It Was",
+      "ytdlp": {
+        "seconds": 0.83,
+        "rows": [
+          {
+            "title": "Harry Styles - As It Was (Official Video)",
+            "uploader": "Harry Styles",
+            "duration": 166,
+            "id": "H5v3kku4y6Q",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Harry Styles - As It Was (Lyrics)",
+            "uploader": "The Vibe Guide",
+            "duration": 164,
+            "id": "Qfm6nfz1QNQ",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Harry Styles - As It Was \u2013 Live from One Night Only in New York",
+            "uploader": "Harry Styles",
+            "duration": 180,
+            "id": "s8MlHTI7bUE",
+            "score": 30.0,
+            "candidate_score": 30.0
+          },
+          {
+            "title": "Harry Styles - As It Was (Audio)",
+            "uploader": "Harry Styles",
+            "duration": 166,
+            "id": "V1Z586zoeeE",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Harry Styles  - As It Was (Big Weekend 2022)",
+            "uploader": "BBC Radio 1",
+            "duration": 181,
+            "id": "P3rWbYuTa5E",
+            "score": 78.0,
+            "candidate_score": 78.0
+          }
+        ]
+      },
+      "ytmusicapi": {
+        "seconds": 0.33,
+        "rows": [
+          {
+            "title": "As It Was",
+            "uploader": "Harry Styles",
+            "duration": 168,
+            "id": "nujn6wbr-e8",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "As It Was",
+            "uploader": "Tami Aulia",
+            "duration": 177,
+            "id": "gWRB1jQPIIA",
+            "score": 56.0,
+            "candidate_score": 56.0
+          },
+          {
+            "title": "At Is Was",
+            "uploader": "Davis",
+            "duration": 165,
+            "id": "TulSHOXngnk",
+            "score": 36.7,
+            "candidate_score": 36.7
+          },
+          {
+            "title": "As It Was",
+            "uploader": "HTHAZE",
+            "duration": 226,
+            "id": "aNikpQEqnEQ",
+            "score": -10.0,
+            "candidate_score": -10.0
+          },
+          {
+            "title": "Treat People With Kindness",
+            "uploader": "Harry Styles",
+            "duration": 198,
+            "id": "ZjsmxKP1HMk",
+            "score": 0.0,
+            "candidate_score": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "song": "Miley Cyrus - Flowers",
+      "ytdlp": {
+        "seconds": 0.77,
+        "rows": [
+          {
+            "title": "Miley Cyrus - Flowers (Official Video)",
+            "uploader": "MILEY",
+            "duration": 202,
+            "id": "G7KNmW9a75Y",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Miley Cyrus - Flowers (Lyrics)",
+            "uploader": "7clouds Rock",
+            "duration": 198,
+            "id": "fQemUin8g-I",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Miley Cyrus - Flowers (Live at the 66th GRAMMY Awards 2024)",
+            "uploader": "KA shorts",
+            "duration": 229,
+            "id": "6km1AWdXj_I",
+            "score": -2.0,
+            "candidate_score": -2.0
+          },
+          {
+            "title": "Miley Cyrus - Flowers (Backyard Sessions)",
+            "uploader": "MILEY",
+            "duration": 195,
+            "id": "QNv8iODCAwE",
+            "score": 96.0,
+            "candidate_score": 96.0
+          },
+          {
+            "title": "Miley Cyrus - Flowers (Lyrics)",
+            "uploader": "7clouds",
+            "duration": 198,
+            "id": "iawgB2CDCrw",
+            "score": 100.0,
+            "candidate_score": 100.0
+          }
+        ]
+      },
+      "ytmusicapi": {
+        "seconds": 0.42,
+        "rows": [
+          {
+            "title": "Flowers",
+            "uploader": "Miley Cyrus",
+            "duration": 201,
+            "id": "BkSSOGNeWTM",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Orbit",
+            "uploader": "Miley Cyrus",
+            "duration": 236,
+            "id": "2namkkmVWF4",
+            "score": 0.0,
+            "candidate_score": 0.0
+          },
+          {
+            "title": "Flowers (De \"Miley Cyrus\")",
+            "uploader": "Ayu Brazil",
+            "duration": 199,
+            "id": "Hzdvn8hkQzA",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Flowers (Techno)",
+            "uploader": "Way 2 Hard, Way 2 Fast",
+            "duration": 162,
+            "id": "a8wgkAw1MY0",
+            "score": 0.0,
+            "candidate_score": 0.0
+          },
+          {
+            "title": "Miley Flowers",
+            "uploader": "Official Sound Studio",
+            "duration": 232,
+            "id": "GJU7DLldKzk",
+            "score": 27.0,
+            "candidate_score": 27.0
+          }
+        ]
+      }
+    },
+    {
+      "song": "Billie Eilish - Bad Guy",
+      "ytdlp": {
+        "seconds": 0.85,
+        "rows": [
+          {
+            "title": "Billie Eilish - bad guy",
+            "uploader": null,
+            "duration": 206,
+            "id": "DyDfgMOUjCI",
+            "score": 82.0,
+            "candidate_score": 82.0
+          },
+          {
+            "title": "Billie Eilish - bad guy (Lyrics)",
+            "uploader": null,
+            "duration": 195,
+            "id": "vlxGlUvC604",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Billie Eilish  - bad guy",
+            "uploader": null,
+            "duration": 206,
+            "id": "CkrkQmLiIbA",
+            "score": 82.0,
+            "candidate_score": 82.0
+          },
+          {
+            "title": "Billie Eilish - bad guy (Lyrics)",
+            "uploader": null,
+            "duration": 195,
+            "id": "4-TbQnONe_w",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Billie Eilish | Bad Guy (Live Performance) Reading Festival 2019 (HD)",
+            "uploader": null,
+            "duration": 233,
+            "id": "wk_wWvysMQw",
+            "score": -22.0,
+            "candidate_score": -22.0
+          }
+        ]
+      },
+      "ytmusicapi": {
+        "seconds": 0.45,
+        "rows": [
+          {
+            "title": "bad guy",
+            "uploader": "Billie Eilish",
+            "duration": 195,
+            "id": "ZD6rXLXZOEI",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "bitches broken hearts",
+            "uploader": "Billie Eilish",
+            "duration": 177,
+            "id": "OoNi6Ago770",
+            "score": 0.0,
+            "candidate_score": 0.0
+          },
+          {
+            "title": "Bad Guy",
+            "uploader": "bilie eilish",
+            "duration": 207,
+            "id": "irY88RYgQQw",
+            "score": 65.0,
+            "candidate_score": 65.0
+          },
+          {
+            "title": "!!!!!!!",
+            "uploader": "Billie Eilish",
+            "duration": 14,
+            "id": "XJBUWZsT38c",
+            "score": 0.0,
+            "candidate_score": 0.0
+          },
+          {
+            "title": "BAD GUY (DG)",
+            "uploader": "DG IMMORTALS",
+            "duration": 112,
+            "id": "QWcr1a12d3M",
+            "score": -10.0,
+            "candidate_score": -10.0
+          }
+        ]
+      }
+    },
+    {
+      "song": "Dua Lipa - Levitating",
+      "ytdlp": {
+        "seconds": 0.7,
+        "rows": [
+          {
+            "title": "Dua Lipa - Levitating Featuring DaBaby (Official Music Video)",
+            "uploader": "Dua Lipa",
+            "duration": 231,
+            "id": "TUVcZfQe-Kw",
+            "score": 50.0,
+            "candidate_score": 50.0
+          },
+          {
+            "title": "Dua Lipa - Levitating (Lyrics)",
+            "uploader": "MusiCat",
+            "duration": 203,
+            "id": "ovG2QwiObhk",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Dua Lipa - Levitating (Official Animated Music Video)",
+            "uploader": "Dua Lipa",
+            "duration": 210,
+            "id": "N000qglmmY0",
+            "score": 92.0,
+            "candidate_score": 92.0
+          },
+          {
+            "title": "Dua Lipa - Levitating (Live From Mexico)",
+            "uploader": "Dua Lipa",
+            "duration": 260,
+            "id": "ai4eFxFToFA",
+            "score": -30.0,
+            "candidate_score": -30.0
+          },
+          {
+            "title": "Dua Lipa - Levitating (Live from the Royal Albert Hall) (Dj Smooth Remix)",
+            "uploader": "Dj Smooth",
+            "duration": 306,
+            "id": "6y9sLeB3fsk",
+            "score": -80.0,
+            "candidate_score": -80.0
+          }
+        ]
+      },
+      "ytmusicapi": {
+        "seconds": 0.39,
+        "rows": [
+          {
+            "title": "Levitating",
+            "uploader": "Bossanova Tribute",
+            "duration": 209,
+            "id": "fLftSdG4Qlc",
+            "score": 64.0,
+            "candidate_score": 64.0
+          },
+          {
+            "title": "Levitating",
+            "uploader": "Dua Lipa",
+            "duration": 204,
+            "id": "OsfAnsMY21M",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Levitating",
+            "uploader": "Shania Yan",
+            "duration": 174,
+            "id": "Y2uJf1jsLYY",
+            "score": 18.0,
+            "candidate_score": 18.0
+          },
+          {
+            "title": "Levitating",
+            "uploader": "Tatiana Kurecka",
+            "duration": 199,
+            "id": "-IGBV35f3tk",
+            "score": 68.0,
+            "candidate_score": 68.0
+          },
+          {
+            "title": "Blow Your Mind (Mwah)",
+            "uploader": "Dua Lipa",
+            "duration": 179,
+            "id": "NB9SXdT4Wok",
+            "score": 0.0,
+            "candidate_score": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "song": "Mark Ronson - Uptown Funk",
+      "ytdlp": {
+        "seconds": 0.86,
+        "rows": [
+          {
+            "title": "Mark Ronson - Uptown Funk (Official Video) ft. Bruno Mars",
+            "uploader": "Mark Ronson",
+            "duration": 271,
+            "id": "OPf0YbXqDm0",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Mark Ronson - Uptown Funk (Lyrics) ft. Bruno Mars",
+            "uploader": "7clouds",
+            "duration": 269,
+            "id": "W8FUmkw3a4U",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Mark Ronson - Uptown Funk (Official Audio) ft. Bruno Mars",
+            "uploader": "Mark Ronson",
+            "duration": 271,
+            "id": "7Ya2U8XN_Zw",
+            "score": 100.0,
+            "candidate_score": 103.0
+          },
+          {
+            "title": "Mark Ronson - Uptown Funk (Feat. Bruno Mars) (MTV Biggest Pop Music Video)",
+            "uploader": "MTV & BET Fan",
+            "duration": 270,
+            "id": "WHK7twFiTv8",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Mark Ronson - Uptown Funk (Lyrics) ft. Bruno Mars",
+            "uploader": "Taj Tracks",
+            "duration": 271,
+            "id": "5JtL8b2t1EQ",
+            "score": 100.0,
+            "candidate_score": 100.0
+          }
+        ]
+      },
+      "ytmusicapi": {
+        "seconds": 0.38,
+        "rows": [
+          {
+            "title": "Uptown Funk (feat. Bruno Mars)",
+            "uploader": "Mark Ronson",
+            "duration": 270,
+            "id": "tYvFa2ARD24",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "I Can't Lose (feat. Keyone Starr)",
+            "uploader": "Mark Ronson",
+            "duration": 197,
+            "id": "WEmfxHP-K60",
+            "score": 0.0,
+            "candidate_score": 0.0
+          },
+          {
+            "title": "Uptown Funk",
+            "uploader": "Pomplamoose",
+            "duration": 188,
+            "id": "1ozLLn0S7AE",
+            "score": -10.0,
+            "candidate_score": -10.0
+          },
+          {
+            "title": "Uptown Funk (Live)",
+            "uploader": "Mihai Miti\u021bescu, Vocea Rom\u00e2niei",
+            "duration": 100,
+            "id": "WHdUJ3MkNqQ",
+            "score": -60.0,
+            "candidate_score": -60.0
+          },
+          {
+            "title": "Uptown Funk (Special Extended Instrumental Mix)",
+            "uploader": "Kar Play",
+            "duration": 303,
+            "id": "czFD9oTUwbY",
+            "score": -40.0,
+            "candidate_score": -40.0
+          }
+        ]
+      }
+    },
+    {
+      "song": "Rick Astley - Never Gonna Give You Up",
+      "ytdlp": {
+        "seconds": 0.7,
+        "rows": [
+          {
+            "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+            "uploader": "Rick Astley",
+            "duration": 214,
+            "id": "dQw4w9WgXcQ",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Never Gonna Give You Up (2022 Remaster)",
+            "uploader": "Rick Astley",
+            "duration": 214,
+            "id": "3BFTio5296w",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Kylie Minogue & Rick Astley - I Should Be So Lucky /Never Gonna Give You Up (Hyde Park 2018)",
+            "uploader": "BBC Music",
+            "duration": 276,
+            "id": "OiZlXOAOLLw",
+            "score": 20.0,
+            "candidate_score": 20.0
+          },
+          {
+            "title": "Rick Astley - Never Gonna Give You Up",
+            "uploader": "Amazing Lyrics",
+            "duration": 214,
+            "id": "7FwDP17XPlk",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Never Gonna Give You Up | Rick Astley Rocks New Year's Eve - BBC",
+            "uploader": "BBC",
+            "duration": 234,
+            "id": "XGxIE1hr0w4",
+            "score": 64.0,
+            "candidate_score": 64.0
+          }
+        ]
+      },
+      "ytmusicapi": {
+        "seconds": 0.36,
+        "rows": [
+          {
+            "title": "Never Gonna Give You Up",
+            "uploader": "Rick Astley",
+            "duration": 214,
+            "id": "lYBUbBu4W08",
+            "score": 100.0,
+            "candidate_score": 100.0
+          },
+          {
+            "title": "Never Give You Up",
+            "uploader": "Jerry Butler",
+            "duration": 176,
+            "id": "DPpWrwz3Iao",
+            "score": -8.0,
+            "candidate_score": -8.0
+          },
+          {
+            "title": "Never Gonna Give You Up",
+            "uploader": "Rick Roll",
+            "duration": 217,
+            "id": "4AU-NV7s6sg",
+            "score": 83.0,
+            "candidate_score": 83.0
+          },
+          {
+            "title": "Never Gonna Give You Up (Rick Astley)",
+            "uploader": "Stegosaurus Rex",
+            "duration": 268,
+            "id": "4ywFyK8cCg4",
+            "score": 20.0,
+            "candidate_score": 20.0
+          },
+          {
+            "title": "I'm Never Gonna Give You Up",
+            "uploader": "Frank Stallone, Cynthia Rhodes",
+            "duration": 211,
+            "id": "0Om-vyXny3Y",
+            "score": 70.0,
+            "candidate_score": 70.0
+          }
+        ]
+      }
+    }
+  ]
+}

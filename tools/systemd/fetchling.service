@@ -1,0 +1,44 @@
+# Template for the Fetchling bot service. install-service.sh fills in @DIR@ and @USER@
+# and copies the result to /etc/systemd/system/fetchling.service.
+[Unit]
+Description=Fetchling Telegram downloader bot
+After=network-online.target fetchling-pot.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@DIR@
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=@DIR@/.venv/bin/python -m bot
+Restart=always
+RestartSec=5
+# A restart waits for running downloads (RESTART_WAIT_SECONDS, default 300); keep this a bit higher.
+TimeoutStopSec=330
+KillMode=mixed
+
+# Hardening. The bot may only write inside its own folder (data, downloads, cookies, and .venv so
+# /update can upgrade yt-dlp) and to the optional Office converter socket.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@DIR@
+ReadWritePaths=-/run/fetchling-convert
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+UMask=0077
+
+# Links people send can redirect to your local network. Block private ranges; allow localhost
+# (PO token helper, optional cobalt). If your DNS server lives in one of these ranges and you do
+# not use systemd-resolved (check: cat /etc/resolv.conf), allow that one address here.
+IPAddressAllow=localhost
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 fc00::/7 fe80::/10
+
+[Install]
+WantedBy=multi-user.target

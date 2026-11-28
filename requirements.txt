@@ -1,0 +1,36 @@
+# yt-dlp: unpinned on purpose. YouTube breaks extractors constantly; always install the latest.
+# curl-cffi enables browser-like TLS impersonation (helps against some blocks).
+yt-dlp[default,curl-cffi]
+
+# Telegram MTProto client (maintained Pyrogram fork; imports as `pyrogram`).
+kurigram
+
+# Fast crypto for MTProto. The original `tgcrypto` does not build on Python 3.13;
+# TgCrypto-pyrofork ships Windows wheels for 3.12 and 3.13.
+TgCrypto-pyrofork
+
+# SQLite (async) and .env loader.
+aiosqlite
+python-dotenv
+
+# yt-dlp plugin: proof-of-origin (PO) token provider for YouTube. Talks to the
+# local PO token HTTP server (bin\bgutil-pot.exe, see README).
+bgutil-ytdlp-pot-provider
+
+# Photo posts / albums (X, Instagram, TikTok slideshows, Reddit galleries...): yt-dlp only does video/audio.
+gallery-dl
+
+# Optional music song search (MIT); lazy import, yt-dlp search remains the fallback.
+ytmusicapi>=1.12.3,<2
+
+# Optional song recognition (MIT).
+shazamio==0.9.0
+
+# Optional conversion workers, lazy imports.
+# Pillow / pillow-heif: image codecs (HEIF input/output); pypdfium2: Apache/BSD PDF rendering, no PyMuPDF.
+Pillow==13.0.0
+pillow-heif==1.8.1
+pypdfium2==5.15.2
+
+# Optional speech-to-text (MIT), lazy child-process import; no model download unless WHISPER_MODEL is set.
+faster-whisper==1.2.1

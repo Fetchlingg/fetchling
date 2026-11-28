@@ -1,0 +1,9 @@
+{
+  "_comment": "Optional extra yt-dlp options (Python API names, not CLI flags). Rename this file to ytdlp.json to enable it. Its keys are merged into every download; options the bot forces itself (paths, output template, logger, hooks) still win. Keys starting with _ are ignored. Restart the bot after changes, or leave it running: the file is reloaded when it changes.",
+  "sleep_interval_requests": 0,
+  "extractor_args": {
+    "youtube": {
+      "player_client": ["default"]
+    }
+  }
+}
