@@ -1,4 +1,5 @@
 """Safe handling of archives sent to the bot (untrusted input)."""
+
 from __future__ import annotations
 
 import os
@@ -98,8 +99,7 @@ def _target(dest: Path, rel: PurePosixPath) -> Path:
     return target
 
 
-def _extract_zip(path: Path, dest: Path, budget: _Budget, password: str | None,
-                 written: list[Path]) -> None:
+def _extract_zip(path: Path, dest: Path, budget: _Budget, password: str | None, written: list[Path]) -> None:
     pwd = password.encode() if password else None
     with zipfile.ZipFile(path) as zf:
         infos = [i for i in zf.infolist() if not i.is_dir()]
@@ -141,14 +141,14 @@ def _extract_tar(path: Path, dest: Path, budget: _Budget, written: list[Path]) -
 
 def _run_7z(binary: str, args: list[str]) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run([binary, *args], capture_output=True, text=True,
-                              timeout=_SEVENZ_TIMEOUT, stdin=subprocess.DEVNULL)
+        return subprocess.run(
+            [binary, *args], capture_output=True, text=True, timeout=_SEVENZ_TIMEOUT, stdin=subprocess.DEVNULL
+        )
     except subprocess.TimeoutExpired as exc:
         raise ArchiveError("corrupt", "7z timed out") from exc
 
 
-def _extract_7z(path: Path, dest: Path, budget: _Budget, password: str | None,
-                written: list[Path]) -> None:
+def _extract_7z(path: Path, dest: Path, budget: _Budget, password: str | None, written: list[Path]) -> None:
     binary = _seven_zip()
     if binary is None:
         raise ArchiveError("unsupported", "no 7z binary")
@@ -206,8 +206,9 @@ def _cleanup(dest: Path, existed: bool, written: list[Path]) -> None:
             pass
 
 
-def extract(path: str | Path, dest_dir: str | Path, *, max_files: int = 200,
-            max_total_bytes: int, password: str | None = None) -> list[Path]:
+def extract(
+    path: str | Path, dest_dir: str | Path, *, max_files: int = 200, max_total_bytes: int, password: str | None = None
+) -> list[Path]:
     """Extract an untrusted archive into dest_dir; regular files only."""
     path, dest = Path(path), Path(dest_dir)
     kind = _kind(path)

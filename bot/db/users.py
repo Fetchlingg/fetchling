@@ -28,6 +28,7 @@ def _user_out(row: dict | None) -> dict | None:
         row["settings"] = _parse_json_object(row.get("settings"))
     return row
 
+
 class UsersMixin:
     async def _import_subs(self) -> None:
         try:
@@ -44,14 +45,15 @@ class UsersMixin:
             if await _all(conn, "SELECT 1 FROM users WHERE access_until != 0 LIMIT 1"):
                 return 0
             n = 0
-            for uid, entry in (data.items() if isinstance(data, dict) else []):
+            for uid, entry in data.items() if isinstance(data, dict) else []:
                 try:
                     uid, until = int(uid), int(entry["until"])
                 except (KeyError, TypeError, ValueError):
                     continue
                 await _ensure_user(conn, uid)
                 rowcount, _ = await _run(
-                    conn, "UPDATE users SET access_until = ? WHERE id = ? AND access_until < ?", (until, uid, until))
+                    conn, "UPDATE users SET access_until = ? WHERE id = ? AND access_until < ?", (until, uid, until)
+                )
                 n += rowcount
             return n
 
@@ -61,12 +63,14 @@ class UsersMixin:
 
     async def _export_subs(self) -> None:
         rows = await self._read(
-            "SELECT id, username, first_name, access_until FROM users WHERE access_until > 0 ORDER BY id")
+            "SELECT id, username, first_name, access_until FROM users WHERE access_until > 0 ORDER BY id"
+        )
         data = {
             str(r["id"]): {
                 "until": int(r["access_until"]),
                 "until_utc": datetime.fromtimestamp(int(r["access_until"]), timezone.utc).strftime("%Y-%m-%d %H:%M"),
-                "username": r["username"], "first_name": r["first_name"],
+                "username": r["username"],
+                "first_name": r["first_name"],
             }
             for r in rows
         }
@@ -107,6 +111,7 @@ class UsersMixin:
 
     async def grant_access(self, user_id: int, days: int) -> int:
         """Give `user_id` access for `days` from now (or from the end of their current access). Returns the end."""
+
         async def fn(conn: aiosqlite.Connection) -> int:
             now = _now()
             await _ensure_user(conn, user_id)
@@ -134,8 +139,9 @@ class UsersMixin:
     async def list_granted(self) -> list[dict]:
         """Everyone whose access hasn't ended yet, soonest end first."""
         return await self._read(
-            "SELECT id, username, first_name, access_until FROM users WHERE access_until > ? "
-            "ORDER BY access_until, id", (_now(),))
+            "SELECT id, username, first_name, access_until FROM users WHERE access_until > ? ORDER BY access_until, id",
+            (_now(),),
+        )
 
     async def try_consume_quota(self, user_id: int, limit: int) -> bool:
         """Atomically count one download for today (UTC). limit <= 0 means unlimited (still counted)."""

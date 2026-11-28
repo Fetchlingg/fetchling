@@ -10,9 +10,9 @@ back to English, so a half-translated catalog is safe.
 from __future__ import annotations
 
 import ast
+import io
 import json
 import re
-import io
 import sys
 from pathlib import Path
 
@@ -37,8 +37,13 @@ def extract() -> list[str]:
     for path in SRC.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
         for node in ast.walk(tree):
-            if (isinstance(node, ast.Call) and _name(node.func) in MARKERS and node.args
-                    and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+            if (
+                isinstance(node, ast.Call)
+                and _name(node.func) in MARKERS
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
                 text = node.args[0].value
                 if text.strip():
                     found.add(text)
@@ -65,8 +70,10 @@ def check() -> int:
         stale = set(data) - source
         broken = {k: problems(k, v) for k, v in data.items() if k in source and problems(k, v)}
         empty = [k for k, v in data.items() if not str(v).strip()]
-        print(f"{cat.name}: {len(data)} entries, {len(missing)} missing, {len(stale)} stale, "
-              f"{len(broken)} broken, {len(empty)} empty")
+        print(
+            f"{cat.name}: {len(data)} entries, {len(missing)} missing, {len(stale)} stale, "
+            f"{len(broken)} broken, {len(empty)} empty"
+        )
         for k, why in list(broken.items())[:20]:
             print(f"   broken ({', '.join(why)}): {k[:80]!r}")
         for k in list(missing)[:10]:
@@ -82,6 +89,7 @@ if __name__ == "__main__":
         sys.exit(check())
     strings = extract()
     LOCALES.mkdir(exist_ok=True)
-    (LOCALES / "_source.json").write_text(json.dumps(strings, ensure_ascii=False, indent=1) + "\n",
-                                          encoding="utf-8", newline="\n")
+    (LOCALES / "_source.json").write_text(
+        json.dumps(strings, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n"
+    )
     print(f"{len(strings)} strings -> {LOCALES / '_source.json'}")

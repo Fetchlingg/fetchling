@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 
 ARCHIVE_EXTS = (".zip", ".tar", ".tgz", ".tar.gz", ".tar.bz2", ".tar.xz", ".7z", ".rar", ".001")
 MAX_ARCHIVE_FILES = 50
-LINKS_SHARE = 0.8   # a .txt counts as a link list when at least 80% of its lines are links
+LINKS_SHARE = 0.8  # a .txt counts as a link list when at least 80% of its lines are links
 
 
 def _is_archive_name(name: str) -> bool:
@@ -33,11 +33,11 @@ def _is_archive_name(name: str) -> bool:
 
 
 def _doc_name(m: Message) -> str:
-    return (getattr(getattr(m, "document", None), "file_name", "") or "")
+    return getattr(getattr(m, "document", None), "file_name", "") or ""
 
 
 def register_archive_bulk(app: Client, ctx: Any, flow: Any) -> None:
-    pending: dict[str, Message] = {}   # session id -> the message with the archive
+    pending: dict[str, Message] = {}  # session id -> the message with the archive
 
     def _matches(_f: Any, _c: Client, m: Message) -> bool:
         name = _doc_name(m).lower()
@@ -54,16 +54,17 @@ def register_archive_bulk(app: Client, ctx: Any, flow: Any) -> None:
             if not 0 < size <= 512 * 1024:
                 m.continue_propagation()
             buf = await client.download_media(m, in_memory=True)
-            data = buf.getvalue()[:512 * 1024]
+            data = buf.getvalue()[: 512 * 1024]
             lines = [ln.strip() for ln in data.decode("utf-8", "replace").splitlines() if ln.strip()]
             links = bulk.links_from_file(data, limit=int(getattr(ctx.cfg, "bulk_max_links", 20)))
             if not links or len(links) < LINKS_SHARE * len(lines):
-                m.continue_propagation()   # an ordinary text file: the toolbox handles it
-            await ctx.send(m.chat.id, _f("📋 Found {n} link(s). Downloading them one by one…", n=len(links)),
-                           None, m.id)
+                m.continue_propagation()  # an ordinary text file: the toolbox handles it
+            await ctx.send(
+                m.chat.id, _f("📋 Found {n} link(s). Downloading them one by one…", n=len(links)), None, m.id
+            )
             ctx.spawn(flow.handle_text_urls(user, m.chat.id, "\n".join(links), m.id), "bulk-file")
             m.stop_propagation()
-        cap = user.plan.max_bytes or 2 * 1024 ** 3
+        cap = user.plan.max_bytes or 2 * 1024**3
         if size <= 0 or size > cap:
             await ctx.send(m.chat.id, _("📦 This archive is too big for me."), None, m.id)
             m.stop_propagation()
@@ -71,8 +72,9 @@ def register_archive_bulk(app: Client, ctx: Any, flow: Any) -> None:
         pending[sid] = m
         if len(pending) > 200:
             pending.pop(next(iter(pending)))
-        markup = InlineKeyboardMarkup([[InlineKeyboardButton(_("📦 Unzip and send the files"),
-                                                             callback_data=f"uz:{sid}")]])
+        markup = InlineKeyboardMarkup(
+            [[InlineKeyboardButton(_("📦 Unzip and send the files"), callback_data=f"uz:{sid}")]]
+        )
         await ctx.send(m.chat.id, _f("📦 <b>{name}</b> · {size}", name=name[:80], size=fmt_size(size)), markup, m.id)
         m.stop_propagation()
 
@@ -100,22 +102,27 @@ def register_archive_bulk(app: Client, ctx: Any, flow: Any) -> None:
             try:
                 work.mkdir(parents=True, exist_ok=True)
                 async with flow.pipe.job_slot(user, job):
-                    src = Path(await ctx.client.download_media(m, file_name=str(work / "in" / "archive")
-                                                               + Path(_doc_name(m)).suffix.lower()))
-                    cap = int(getattr(ctx.cfg, "download_hard_cap_mb", 0) or 0) * 1024 * 1024 or 4 * 1024 ** 3
+                    src = Path(
+                        await ctx.client.download_media(
+                            m, file_name=str(work / "in" / "archive") + Path(_doc_name(m)).suffix.lower()
+                        )
+                    )
+                    cap = int(getattr(ctx.cfg, "download_hard_cap_mb", 0) or 0) * 1024 * 1024 or 4 * 1024**3
                     try:
-                        files = await asyncio.to_thread(archives.extract, src, work / "out",
-                                                        max_files=MAX_ARCHIVE_FILES, max_total_bytes=cap)
+                        files = await asyncio.to_thread(
+                            archives.extract, src, work / "out", max_files=MAX_ARCHIVE_FILES, max_total_bytes=cap
+                        )
                     except archives.ArchiveError as exc:
-                        msg = {"too_many": _("📦 Too many files in this archive (max 50)."),
-                               "too_large": _("📦 Unpacked, this archive would be too big."),
-                               "password": _("📦 This archive has a password. I can't open it."),
-                               "unsafe": _("📦 This archive has unsafe paths, so I won't open it."),
-                               "unsupported": _("📦 I can't open this kind of archive here.")}.get(
-                            exc.code, _("📦 This archive looks damaged."))
+                        msg = {
+                            "too_many": _("📦 Too many files in this archive (max 50)."),
+                            "too_large": _("📦 Unpacked, this archive would be too big."),
+                            "password": _("📦 This archive has a password. I can't open it."),
+                            "unsafe": _("📦 This archive has unsafe paths, so I won't open it."),
+                            "unsupported": _("📦 I can't open this kind of archive here."),
+                        }.get(exc.code, _("📦 This archive looks damaged."))
                         await ctx.send(m.chat.id, msg, None, m.id)
                         return
-                limit = user.plan.max_bytes or 2 * 1024 ** 3
+                limit = user.plan.max_bytes or 2 * 1024**3
                 sent = 0
                 for f in files:
                     if access_lost(ctx, user) or job.cancel.is_set():
@@ -123,14 +130,16 @@ def register_archive_bulk(app: Client, ctx: Any, flow: Any) -> None:
                     if f.stat().st_size > limit:
                         continue
                     try:
-                        await with_flood_retry(lambda f=f: ctx.client.send_document(m.chat.id, str(f), file_name=f.name))
+                        await with_flood_retry(
+                            lambda f=f: ctx.client.send_document(m.chat.id, str(f), file_name=f.name)
+                        )
                         sent += 1
                     except BLOCKED_ERRORS:
                         return
                 if sent:
                     await flow.pipe.consume(user, cached=False)
                 await ctx.send(m.chat.id, _f("📦 Sent {n} of {total} file(s).", n=sent, total=len(files)), None, m.id)
-            except (BLOCKED_ERRORS + (UserFacingError,)):
+            except BLOCKED_ERRORS + (UserFacingError,):
                 return
             except Exception:  # noqa: BLE001
                 log.warning("unzip failed", exc_info=True)

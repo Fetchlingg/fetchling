@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -18,53 +17,86 @@ from bot.tg import texts
 from bot.tg.ctx import Ctx, UserSettings
 from bot.tg.pipeline import Req
 
-
 # --------------------------------------------------------------------------- Apple Music
 
+
 def apple_page(tracks, header="HIT SONGS ENGLISH"):
-    items = [{"id": f"track-lockup - {i}", "title": t, "duration": 200000 + i,
-              "subtitleLinks": [{"title": a} for a in artists] if artists else None,
-              "artistName": ", ".join(artists or ["Solo"]),
-              "contentDescriptor": {"kind": "song", "identifiers": {"storeAdamID": str(1000000 + i)}}}
-             for i, (t, artists) in enumerate(tracks, 1)]
-    data = {"data": [{"data": {"sections": [
-        {"itemKind": "containerDetailHeaderLockup", "items": [{
-            "title": header, "artwork": {"dictionary": {"url": "https://is1-ssl.mzstatic.com/x/{w}x{h}{c}.{f}"}}}]},
-        {"itemKind": "trackLockup", "items": items},
-        {"itemKind": "squareLockup", "items": [{"title": "More"}]},
-    ]}}]}
+    items = [
+        {
+            "id": f"track-lockup - {i}",
+            "title": t,
+            "duration": 200000 + i,
+            "subtitleLinks": [{"title": a} for a in artists] if artists else None,
+            "artistName": ", ".join(artists or ["Solo"]),
+            "contentDescriptor": {"kind": "song", "identifiers": {"storeAdamID": str(1000000 + i)}},
+        }
+        for i, (t, artists) in enumerate(tracks, 1)
+    ]
+    data = {
+        "data": [
+            {
+                "data": {
+                    "sections": [
+                        {
+                            "itemKind": "containerDetailHeaderLockup",
+                            "items": [
+                                {
+                                    "title": header,
+                                    "artwork": {"dictionary": {"url": "https://is1-ssl.mzstatic.com/x/{w}x{h}{c}.{f}"}},
+                                }
+                            ],
+                        },
+                        {"itemKind": "trackLockup", "items": items},
+                        {"itemKind": "squareLockup", "items": [{"title": "More"}]},
+                    ]
+                }
+            }
+        ]
+    }
     return f'<html><script type="application/json" id="serialized-server-data">{json.dumps(data)}</script></html>'
 
 
 PLAYLIST = "https://music.apple.com/in/playlist/hit-songs-english/pl.4b4095a6c44e4810a1546c36119a97ae"
 
 
-@pytest.mark.parametrize(("url", "expected"), [
-    (PLAYLIST, ("playlist", "pl.4b4095a6c44e4810a1546c36119a97ae", "in", None)),
-    ("https://music.apple.com/playlist/pl.u-abc123", ("playlist", "pl.u-abc123", "us", None)),
-    ("https://music.apple.com/us/album/after-hours/1499378108", ("album", "1499378108", "us", None)),
-    ("https://music.apple.com/us/album/blinding-lights/1499378108?i=1499378115", ("song", "1499378115", "us", "1499378115")),
-    ("https://music.apple.com/us/song/blinding-lights/1499378115", ("song", "1499378115", "us", None)),
-    ("music.apple.com/gb/album/x/1499378108", ("album", "1499378108", "gb", None)),
-    ("https://music.apple.com/us/artist/the-weeknd/479756766", None),
-    ("https://music.apple.com.evil.example/us/album/x/1499378108", None),
-    ("https://example.com/us/album/x/1499378108", None),
-    ("https://music.apple.com/us/playlist/x/not-a-playlist", None),
-])
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (PLAYLIST, ("playlist", "pl.4b4095a6c44e4810a1546c36119a97ae", "in", None)),
+        ("https://music.apple.com/playlist/pl.u-abc123", ("playlist", "pl.u-abc123", "us", None)),
+        ("https://music.apple.com/us/album/after-hours/1499378108", ("album", "1499378108", "us", None)),
+        (
+            "https://music.apple.com/us/album/blinding-lights/1499378108?i=1499378115",
+            ("song", "1499378115", "us", "1499378115"),
+        ),
+        ("https://music.apple.com/us/song/blinding-lights/1499378115", ("song", "1499378115", "us", None)),
+        ("music.apple.com/gb/album/x/1499378108", ("album", "1499378108", "gb", None)),
+        ("https://music.apple.com/us/artist/the-weeknd/479756766", None),
+        ("https://music.apple.com.evil.example/us/album/x/1499378108", None),
+        ("https://example.com/us/album/x/1499378108", None),
+        ("https://music.apple.com/us/playlist/x/not-a-playlist", None),
+    ],
+)
 def test_apple_url_parsing(url, expected):
     assert applemusic.parse_url(url) == expected
     assert spotify.is_spotify_url(url) == (expected is not None)
 
 
 def test_apple_playlist_page_parses_tracks_and_artists():
-    coll = applemusic.parse_page(apple_page([("All The Stars", ["Kendrick Lamar", "SZA"]), ("Believer", None)]),
-                                 "playlist", "pl.x")
+    coll = applemusic.parse_page(
+        apple_page([("All The Stars", ["Kendrick Lamar", "SZA"]), ("Believer", None)]), "playlist", "pl.x"
+    )
     assert coll.title == "HIT SONGS ENGLISH"
     assert coll.cover == "https://is1-ssl.mzstatic.com/x/600x600bb.jpg"
     first, second = coll.tracks
     assert (first.title, first.artists, first.duration_ms, first.id, first.src) == (
-        "All The Stars", ["Kendrick Lamar", "SZA"], 200001, "apple:1000001", "apple")
-    assert second.artists == ["Solo"] and first.url == ""          # an Apple track has no Spotify link
+        "All The Stars",
+        ["Kendrick Lamar", "SZA"],
+        200001,
+        "apple:1000001",
+        "apple",
+    )
+    assert second.artists == ["Solo"] and first.url == ""  # an Apple track has no Spotify link
     assert first.digest() != spotify.Track("All The Stars", ["Kendrick Lamar"], 0, None, "x" * 22).digest()
 
 
@@ -73,9 +105,15 @@ def test_apple_album_marks_album_name():
     assert coll.tracks[0].album == "After Hours"
 
 
-@pytest.mark.parametrize("html", ["", "<html>no data</html>",
-                                  '<script id="serialized-server-data">not json</script>',
-                                  '<script id="serialized-server-data">{"data": []}</script>'])
+@pytest.mark.parametrize(
+    "html",
+    [
+        "",
+        "<html>no data</html>",
+        '<script id="serialized-server-data">not json</script>',
+        '<script id="serialized-server-data">{"data": []}</script>',
+    ],
+)
 def test_apple_layout_change_is_a_generic_error(html):
     with pytest.raises(UserFacingError) as exc:
         applemusic.parse_page(html, "playlist", "pl.x")
@@ -88,9 +126,19 @@ def test_apple_fetch_uses_page_for_playlists_and_lookup_for_songs():
     def get(url):
         calls.append(url)
         if "itunes.apple.com" in url:
-            return json.dumps({"results": [{"wrapperType": "track", "trackName": "Blinding Lights",
-                                            "artistName": "The Weeknd", "trackTimeMillis": 200040,
-                                            "collectionName": "After Hours"}]})
+            return json.dumps(
+                {
+                    "results": [
+                        {
+                            "wrapperType": "track",
+                            "trackName": "Blinding Lights",
+                            "artistName": "The Weeknd",
+                            "trackTimeMillis": 200040,
+                            "collectionName": "After Hours",
+                        }
+                    ]
+                }
+            )
         return apple_page([("Believer", ["Imagine Dragons"])])
 
     assert applemusic.fetch(PLAYLIST, get).tracks[0].title == "Believer"
@@ -112,12 +160,12 @@ def test_apple_redirects_stay_on_apple_hosts():
 
 # --------------------------------------------------------------------------- menu buttons
 
+
 def test_close_deletes_and_menu_goes_home():
     assert kb.all_callback_data(kb.Markup([kb.close_row()])) == ["xx"]
     assert kb.all_callback_data(kb.Markup([kb.menu_row()])) == ["x"]
     # screens reached from the main menu offer "Main menu"; cards and pickers offer "Close"
-    for markup in (kb.history_kb([], 0, 0), kb.subs_kb([]),
-                   kb.settings_kb(UserSettings(), 1080)):
+    for markup in (kb.history_kb([], 0, 0), kb.subs_kb([]), kb.settings_kb(UserSettings(), 1080)):
         assert "x" in kb.all_callback_data(markup) and "xx" not in kb.all_callback_data(markup)
     for markup in (kb.search_kb("sid", []), kb.playlist_kb("sid", 5, 0), kb.follow_kind_kb("sid", False)):
         assert "xx" in kb.all_callback_data(markup) and "x" not in kb.all_callback_data(markup)
@@ -135,6 +183,7 @@ def test_playlist_summary_names_the_skipped_tracks():
 
 # --------------------------------------------------------------------------- saved across a restart
 
+
 async def open_db(tmp_path):
     db = Database()
     await db.connect(tmp_path / "bot.db")
@@ -146,15 +195,18 @@ def test_pending_requests_round_trip_and_expire(tmp_path):
         db = await open_db(tmp_path)
         try:
             await db.pending_add(10, 10, "https://youtu.be/abcdefghijk", "v1080", 5, {"a": 1}, {"title": "T"})
-            await db.pending_add(10, 10, "https://youtu.be/abcdefghijk", "v1080", 6, None, None)   # same request: replaced
+            await db.pending_add(
+                10, 10, "https://youtu.be/abcdefghijk", "v1080", 6, None, None
+            )  # same request: replaced
             await db.pending_add(11, 11, "https://youtu.be/lmnopqrstuv", "a.m4a", None, None, None)
             rows = await db.pending_take()
             assert [(r["user_id"], r["url"], r["choice"], r["reply_to"], r["extra"], r["meta"]) for r in rows] == [
                 (10, "https://youtu.be/abcdefghijk", "v1080", 6, None, None),
-                (11, "https://youtu.be/lmnopqrstuv", "a.m4a", None, None, None)]
-            assert await db.pending_take() == []                       # taken once
+                (11, "https://youtu.be/lmnopqrstuv", "a.m4a", None, None, None),
+            ]
+            assert await db.pending_take() == []  # taken once
             await db.pending_add(12, 12, "https://youtu.be/old", "v0", None, None, None)
-            assert await db.pending_take(max_age=-10) == []            # too old: dropped
+            assert await db.pending_take(max_age=-10) == []  # too old: dropped
         finally:
             await db.close()
 
@@ -162,9 +214,20 @@ def test_pending_requests_round_trip_and_expire(tmp_path):
 
 
 def make_ctx(**cfg):
-    base = dict(max_concurrent_jobs=2, flood_ungranted=3, flood_window=10, restart_wait_seconds=0,
-                brand="Fetchling", backup_hours=0, admin_ids=frozenset({1}), owner_id=1,
-                languages=("en",), max_filesize_mb=2000, daily_limit=0, max_jobs_per_user=2)
+    base = dict(
+        max_concurrent_jobs=2,
+        flood_ungranted=3,
+        flood_window=10,
+        restart_wait_seconds=0,
+        brand="Fetchling",
+        backup_hours=0,
+        admin_ids=frozenset({1}),
+        owner_id=1,
+        languages=("en",),
+        max_filesize_mb=2000,
+        daily_limit=0,
+        max_jobs_per_user=2,
+    )
     base.update(cfg)
     return Ctx(SimpleNamespace(**base), None, None, None)
 
@@ -206,14 +269,18 @@ def test_quiet_background_work_is_never_saved(tmp_path):
 
 # --------------------------------------------------------------------------- owner: /grant /revoke /users
 
-@pytest.mark.parametrize(("args", "days"), [
-    (["5"], owner.FOREVER_DAYS),        # no number of days: until /revoke
-    (["5", "30"], 30),
-    (["5", "0"], None),
-    (["5", "-3"], None),
-    (["5", "x"], None),
-    (["5", str(owner.MAX_GRANT_DAYS + 1)], None),
-])
+
+@pytest.mark.parametrize(
+    ("args", "days"),
+    [
+        (["5"], owner.FOREVER_DAYS),  # no number of days: until /revoke
+        (["5", "30"], 30),
+        (["5", "0"], None),
+        (["5", "-3"], None),
+        (["5", "x"], None),
+        (["5", str(owner.MAX_GRANT_DAYS + 1)], None),
+    ],
+)
 def test_grant_days_parsing(args, days):
     assert owner.parse_id(args) == 5
     assert owner.parse_days(args) == days
@@ -237,16 +304,16 @@ def test_grant_revoke_and_users_list(tmp_path):
             text = await owner.grant(ctx, 77, owner.FOREVER_DAYS)
             assert "until you /revoke" in text
             assert await ctx.db.has_access(77)
-            assert ctx.send.await_args.args[0] == 77           # the person is told
+            assert ctx.send.await_args.args[0] == 77  # the person is told
             listing = await owner.users_text(ctx)
             assert "77" in listing and "until revoked" in listing
             assert "30 days" in await owner.grant(ctx, 78, 30)
             assert "Access removed" in await owner.revoke(ctx, 77)
             assert not await ctx.db.has_access(77)
             assert "didn't have access" in await owner.revoke(ctx, 77)
-            assert "owner" in await owner.grant(ctx, 1, 30)    # the owner never needs a grant
+            assert "owner" in await owner.grant(ctx, 1, 30)  # the owner never needs a grant
             assert "owner" in await owner.revoke(ctx, 1)
-            assert (tmp_path / "grants.json").exists()         # grants are mirrored for disaster recovery
+            assert (tmp_path / "grants.json").exists()  # grants are mirrored for disaster recovery
         finally:
             await ctx.db.close()
 
@@ -255,15 +322,16 @@ def test_grant_revoke_and_users_list(tmp_path):
 
 # --------------------------------------------------------------------------- cookie tips
 
+
 def test_cookie_tip_under_blocking_errors():
     async def go():
         ctx = make_ctx()
         ctx.send = AsyncMock()
-        await ctx.send_error(1, "login_required")                       # the owner: how to add cookies
+        await ctx.send_error(1, "login_required")  # the owner: how to add cookies
         assert "/cookies" in ctx.send.await_args.args[1]
-        await ctx.send_error(5, "bot_check")                            # someone else: ask the owner
+        await ctx.send_error(5, "bot_check")  # someone else: ask the owner
         assert "ask the bot owner" in ctx.send.await_args.args[1]
-        await ctx.send_error(1, "not_found")                            # cookies don't fix this one
+        await ctx.send_error(1, "not_found")  # cookies don't fix this one
         assert "cookies" not in ctx.send.await_args.args[1]
 
     asyncio.run(go())

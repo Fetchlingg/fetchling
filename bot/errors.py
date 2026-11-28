@@ -2,25 +2,27 @@
 
 from __future__ import annotations
 
-ERROR_CODES: frozenset[str] = frozenset({
-    "unsupported",
-    "private",
-    "login_required",
-    "geo",
-    "not_found",
-    "live",
-    "too_large",
-    "filetype",
-    "bot_check",
-    "rate_limited",
-    "bad_args",
-    "drm",
-    "cancelled",
-    "timeout",
-    "quota",
-    "busy",
-    "generic",
-})
+ERROR_CODES: frozenset[str] = frozenset(
+    {
+        "unsupported",
+        "private",
+        "login_required",
+        "geo",
+        "not_found",
+        "live",
+        "too_large",
+        "filetype",
+        "bot_check",
+        "rate_limited",
+        "bad_args",
+        "drm",
+        "cancelled",
+        "timeout",
+        "quota",
+        "busy",
+        "generic",
+    }
+)
 
 
 class UserFacingError(Exception):

@@ -44,6 +44,7 @@ MAX_GRANT_DAYS = 3650
 
 # --------------------------------------------------------------------------- pure helpers
 
+
 def cookies_summary(rows: list[dict]) -> str:
     if not rows:
         return "none"
@@ -56,10 +57,12 @@ def cookies_summary(rows: list[dict]) -> str:
 
 def cookies_table(rows: list[dict]) -> str:
     if not rows:
-        return ("🍪 <b>Cookies</b>\n\nNo cookies loaded yet. If sites start blocking downloads (\"sign in\", "
-                "\"rate limit\", age-restricted posts), add cookies from your own browser: send a .txt/.json "
-                "cookie file here with the caption <code>/cookies</code>, or drop it into the <code>cookies/</code> "
-                "folder. See <code>cookies/README.txt</code>.")
+        return (
+            '🍪 <b>Cookies</b>\n\nNo cookies loaded yet. If sites start blocking downloads ("sign in", '
+            '"rate limit", age-restricted posts), add cookies from your own browser: send a .txt/.json '
+            "cookie file here with the caption <code>/cookies</code>, or drop it into the <code>cookies/</code> "
+            "folder. See <code>cookies/README.txt</code>."
+        )
     lines = ["🍪 <b>Cookies</b>", ""]
     now = time.time()
     for r in rows:
@@ -103,27 +106,47 @@ def uptime(ctx: Ctx) -> str:
 async def admin_panel(ctx: Ctx) -> str:
     stats = await ctx.db.stats()
     sch = ctx.scheduler
-    return texts.admin_panel(stats, ctx.downloader.version, cookies_summary(ctx.cookies.status()),
-                             sch.running, sch.waiting, sch.slots, ctx.user_jobs.count(), uptime(ctx))
+    return texts.admin_panel(
+        stats,
+        ctx.downloader.version,
+        cookies_summary(ctx.cookies.status()),
+        sch.running,
+        sch.waiting,
+        sch.slots,
+        ctx.user_jobs.count(),
+        uptime(ctx),
+    )
 
 
 async def pip_upgrade() -> tuple[bool, str]:
     proc = await asyncio.create_subprocess_exec(
-        sys.executable, "-m", "pip", "install", "-U", *PIP_TARGETS,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "-U",
+        *PIP_TARGETS,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
     out, _ = await proc.communicate()
     return proc.returncode == 0, out.decode(errors="replace")[-600:]
 
 
 async def installed_ytdlp_version() -> str:
     proc = await asyncio.create_subprocess_exec(
-        sys.executable, "-c", "import yt_dlp.version as v; print(v.__version__)",
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        sys.executable,
+        "-c",
+        "import yt_dlp.version as v; print(v.__version__)",
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
     out, _ = await proc.communicate()
     return out.decode().strip() or "?"
 
 
 # --------------------------------------------------------------------------- access
+
 
 async def grant(ctx: Ctx, user_id: int, days: int) -> str:
     if user_id in ctx.cfg.admin_ids:
@@ -135,17 +158,22 @@ async def grant(ctx: Ctx, user_id: int, days: int) -> str:
         ctx.invalidate_user(user_id)
         if not await ctx.db.has_access(user_id):
             return f"⚠️ Saving failed, so <code>{user_id}</code> still has no access (see /logs). Try /grant again."
-        getattr(ctx, "revoked", set()).discard(user_id)   # the database has the grant: memory must agree
-        return (f"✅ <code>{user_id}</code> can use the bot, but the backup copy of the access list "
-                "(data/grants.json) could not be written; see /logs.")
+        getattr(ctx, "revoked", set()).discard(user_id)  # the database has the grant: memory must agree
+        return (
+            f"✅ <code>{user_id}</code> can use the bot, but the backup copy of the access list "
+            "(data/grants.json) could not be written; see /logs."
+        )
     ctx.invalidate_user(user_id)
     getattr(ctx, "revoked", set()).discard(user_id)
     target = await ctx.user_by_id(user_id)
     with use_lang(target.lang if target else "en"):
         delivered = await ctx.send(user_id, texts.granted_text(until if days < FOREVER_DAYS else 0, ctx.cfg.brand))
     how_long = "until you /revoke it" if days >= FOREVER_DAYS else f"for {days} days (until {fmt_date(until)})"
-    note = "" if delivered else ("\nThey haven't opened the bot yet, so they weren't told. "
-                                 "It works as soon as they press Start.")
+    note = (
+        ""
+        if delivered
+        else ("\nThey haven't opened the bot yet, so they weren't told. It works as soon as they press Start.")
+    )
     return f"✅ <code>{user_id}</code> can use the bot {how_long}.{note}"
 
 
@@ -160,28 +188,35 @@ async def revoke(ctx: Ctx, user_id: int) -> str:
     ctx.user_jobs.cancel_user(user_id)
     note = ""
     try:
-        await ctx.db.set_access_until(user_id, -1)   # -1 = revoked: marks the DB as having grant history
+        await ctx.db.set_access_until(user_id, -1)  # -1 = revoked: marks the DB as having grant history
     except Exception:  # noqa: BLE001
         log.warning("revoke: saving failed", exc_info=True)
         if await ctx.db.has_access(user_id):
-            return (f"⚠️ <code>{user_id}</code> is blocked until the bot restarts, but saving failed "
-                    "(see /logs). Try /revoke again.")
+            return (
+                f"⚠️ <code>{user_id}</code> is blocked until the bot restarts, but saving failed "
+                "(see /logs). Try /revoke again."
+            )
         note = "\n⚠️ The backup copy of the access list (data/grants.json) could not be written; see /logs."
     try:
         await ctx.db.forget_follows(user_id)
     except Exception:  # noqa: BLE001
         log.warning("revoke: removing follows failed", exc_info=True)
         note += "\n⚠️ Their follows could not be removed; see /logs."
-    return ((f"✅ Access removed for <code>{user_id}</code>." if had else
-             f"<code>{user_id}</code> didn't have access. Nothing changed.") + note)
+    return (
+        f"✅ Access removed for <code>{user_id}</code>."
+        if had
+        else f"<code>{user_id}</code> didn't have access. Nothing changed."
+    ) + note
 
 
 async def users_text(ctx: Ctx) -> str:
     rows = await ctx.db.list_granted()
     if not rows:
-        return ("👥 <b>Access</b>\n\nOnly you can use the bot right now.\n"
-                "Give someone access with <code>/grant &lt;user_id&gt;</code>. They can see their id by "
-                "sending /start to the bot.")
+        return (
+            "👥 <b>Access</b>\n\nOnly you can use the bot right now.\n"
+            "Give someone access with <code>/grant &lt;user_id&gt;</code>. They can see their id by "
+            "sending /start to the bot."
+        )
     lines = [f"👥 <b>Access</b> · {len(rows)} {'person' if len(rows) == 1 else 'people'} besides you", ""]
     forever = time.time() + (FOREVER_DAYS - MAX_GRANT_DAYS) * 86400
     for r in rows:
@@ -196,10 +231,12 @@ async def users_text(ctx: Ctx) -> str:
 
 # --------------------------------------------------------------------------- registration
 
+
 def register_admin_handlers(app: Client, ctx: Ctx) -> None:
     ids = ctx.cfg.admin_ids
-    is_admin = filters.create(lambda _, __, u: bool(getattr(u, "from_user", None)) and u.from_user.id in ids,
-                              name="IsOwner")
+    is_admin = filters.create(
+        lambda _, __, u: bool(getattr(u, "from_user", None)) and u.from_user.id in ids, name="IsOwner"
+    )
     private_admin = filters.private & is_admin
 
     def args_of(m: Message) -> list[str]:
@@ -221,9 +258,12 @@ def register_admin_handlers(app: Client, ctx: Ctx) -> None:
         a = args_of(m)
         uid, days = parse_id(a), parse_days(a)
         if uid is None or days is None:
-            await ctx.send(m.chat.id, "Usage: <code>/grant &lt;user_id&gt;</code> (until you revoke it) or "
-                                      f"<code>/grant &lt;user_id&gt; &lt;days&gt;</code> (1 to {MAX_GRANT_DAYS} days).\n"
-                                      "People see their user id when they send /start to the bot.")
+            await ctx.send(
+                m.chat.id,
+                "Usage: <code>/grant &lt;user_id&gt;</code> (until you revoke it) or "
+                f"<code>/grant &lt;user_id&gt; &lt;days&gt;</code> (1 to {MAX_GRANT_DAYS} days).\n"
+                "People see their user id when they send /start to the bot.",
+            )
             return
         await ctx.send(m.chat.id, await grant(ctx, uid, days))
 
@@ -244,13 +284,18 @@ def register_admin_handlers(app: Client, ctx: Ctx) -> None:
     async def cookies_cmd(client: Client, m: Message) -> None:
         await ctx.send(m.chat.id, cookies_table(ctx.cookies.status()))
 
-    @app.on_message(private_admin & filters.document & filters.create(
-        lambda _, __, m: (m.caption or "").lstrip().lower().startswith("/cookies"), name="CookiesCaption"))
+    @app.on_message(
+        private_admin
+        & filters.document
+        & filters.create(
+            lambda _, __, m: (m.caption or "").lstrip().lower().startswith("/cookies"), name="CookiesCaption"
+        )
+    )
     async def cookies_upload(client: Client, m: Message) -> None:
         name = m.document.file_name or "cookies.txt"
         try:
             size = int(m.document.file_size or 0)
-            if size <= 0 or size > MAX_UPLOAD_BYTES:   # unknown size: never read it all into memory
+            if size <= 0 or size > MAX_UPLOAD_BYTES:  # unknown size: never read it all into memory
                 raise ValueError("file is too large" if size else "file size unknown")
             buf = await client.download_media(m, in_memory=True)
             data = buf.getvalue()
@@ -314,9 +359,11 @@ def register_admin_handlers(app: Client, ctx: Ctx) -> None:
             if sid:
                 await ctx.edit(chat_id, sid, f"✅ yt-dlp <code>{esc(old)}</code> is already the newest version.")
             return
-        text = ((f"✅ yt-dlp <code>{esc(old)}</code> → <code>{esc(new)}</code>\n" if new != old else
-                 "✅ Helper packages updated.\n") +
-                "♻️ Restarting once running downloads are finished…")
+        text = (
+            f"✅ yt-dlp <code>{esc(old)}</code> → <code>{esc(new)}</code>\n"
+            if new != old
+            else "✅ Helper packages updated.\n"
+        ) + "♻️ Restarting once running downloads are finished…"
         if sid:
             await ctx.edit(chat_id, sid, text)
         ctx.restart_requested.set()

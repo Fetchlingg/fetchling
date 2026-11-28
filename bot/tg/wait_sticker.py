@@ -18,8 +18,7 @@ WANTED = ("🦆", "💪", "🦸", "🐘", "🏋", "📁")
 
 
 def _norm(e: str) -> str:
-    return "".join(ch for ch in e if ch not in "️‍" and not 0x1F3FB <= ord(ch) <= 0x1F3FF
-                   and ch not in "♀♂")
+    return "".join(ch for ch in e if ch not in "️‍" and not 0x1F3FB <= ord(ch) <= 0x1F3FF and ch not in "♀♂")
 
 
 def pick_document(packs: list[tuple[str, list[int]]]) -> int | None:
@@ -57,17 +56,28 @@ class WaitSticker:
             try:
                 from pyrogram import raw
                 from pyrogram.file_id import FileId, FileType
-                res = await self.client.invoke(raw.functions.messages.GetStickerSet(
-                    stickerset=raw.types.InputStickerSetShortName(short_name=self.pack), hash=0))
-                doc_id = (pick_document([(p.emoticon, list(p.documents)) for p in res.packs])
-                          if self.pack == PACK else None)
+
+                res = await self.client.invoke(
+                    raw.functions.messages.GetStickerSet(
+                        stickerset=raw.types.InputStickerSetShortName(short_name=self.pack), hash=0
+                    )
+                )
+                doc_id = (
+                    pick_document([(p.emoticon, list(p.documents)) for p in res.packs]) if self.pack == PACK else None
+                )
                 doc = next((d for d in res.documents if d.id == doc_id), None) or (
-                    res.documents[0] if res.documents else None)
+                    res.documents[0] if res.documents else None
+                )
                 if doc is None:
                     log.warning("wait sticker: no sticker in %s", self.pack)
                     return None
-                self._file_id = FileId(file_type=FileType.STICKER, dc_id=doc.dc_id, media_id=doc.id,
-                                       access_hash=doc.access_hash, file_reference=doc.file_reference).encode()
+                self._file_id = FileId(
+                    file_type=FileType.STICKER,
+                    dc_id=doc.dc_id,
+                    media_id=doc.id,
+                    access_hash=doc.access_hash,
+                    file_reference=doc.file_reference,
+                ).encode()
                 log.info("wait sticker: using a sticker from %s", self.pack)
             except Exception:  # noqa: BLE001
                 log.warning("wait sticker lookup failed", exc_info=True)

@@ -26,9 +26,9 @@ import urllib.request
 from typing import Any, Callable
 from urllib.parse import urljoin, urlparse
 
+from . import provider_stats
 from .errors import UserFacingError
 from .netguard import guard_url
-from . import provider_stats
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +51,7 @@ _ATTR = re.compile(r"""([a-zA-Z:_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 
 # ----------------------------------------------------------------------------- small pure helpers (tested)
 
+
 def _host(url: str) -> str:
     try:
         return (urlparse(url).hostname or "").lower()
@@ -67,8 +68,11 @@ def _host_in(url: Any, roots: tuple[str, ...]) -> bool:
 
 def site_for(url: str) -> str | None:
     h = _host(url)
-    for name, roots in (("instagram", ("instagram.com",)), ("tiktok", ("tiktok.com",)),
-                        ("reddit", ("reddit.com", "redd.it"))):
+    for name, roots in (
+        ("instagram", ("instagram.com",)),
+        ("tiktok", ("tiktok.com",)),
+        ("reddit", ("reddit.com", "redd.it")),
+    ):
         if any(h == r or h.endswith("." + r) for r in roots):
             return name
     return None
@@ -112,19 +116,50 @@ def _title(name: str, text: str, fallback: str) -> str:
     return " - ".join(x for x in (_clean(name, 60), _clean(text)) if x) or fallback
 
 
-def video_info(*, site: str, extractor_key: str, vid: str, page_url: str, original_url: str, media_url: str,
-               title: str, uploader: str | None = None, width: int | None = None, height: int | None = None,
-               via: str = "") -> dict:
+def video_info(
+    *,
+    site: str,
+    extractor_key: str,
+    vid: str,
+    page_url: str,
+    original_url: str,
+    media_url: str,
+    title: str,
+    uploader: str | None = None,
+    width: int | None = None,
+    height: int | None = None,
+    via: str = "",
+) -> dict:
     """One ready-made mp4 -> the info dict yt-dlp's process_ie_result() accepts."""
-    fmt = {"format_id": "mirror", "url": media_url, "ext": "mp4", "protocol": "https", "width": width,
-           "height": height, "vcodec": "h264", "acodec": "aac"}
-    return {"_type": "video", "id": vid, "title": title, "uploader": uploader, "webpage_url": page_url,
-            "original_url": original_url, "extractor": site, "extractor_key": extractor_key,
-            "webpage_url_domain": _host(page_url), "webpage_url_basename": vid, "formats": [fmt],
-            "url": media_url, "_mirror": via}
+    fmt = {
+        "format_id": "mirror",
+        "url": media_url,
+        "ext": "mp4",
+        "protocol": "https",
+        "width": width,
+        "height": height,
+        "vcodec": "h264",
+        "acodec": "aac",
+    }
+    return {
+        "_type": "video",
+        "id": vid,
+        "title": title,
+        "uploader": uploader,
+        "webpage_url": page_url,
+        "original_url": original_url,
+        "extractor": site,
+        "extractor_key": extractor_key,
+        "webpage_url_domain": _host(page_url),
+        "webpage_url_basename": vid,
+        "formats": [fmt],
+        "url": media_url,
+        "_mirror": via,
+    }
 
 
 # ----------------------------------------------------------------------------- http (no redirects followed)
+
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args: Any, **kwargs: Any) -> None:  # noqa: D401
@@ -133,11 +168,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def _opener() -> urllib.request.OpenerDirector:
     from .netguard import download_proxy
+
     proxy = download_proxy()
     if proxy and not proxy.lower().startswith(("http://", "https://")):
-        raise OSError("mirror lookups need an http(s) PROXY")   # never go around a SOCKS proxy
+        raise OSError("mirror lookups need an http(s) PROXY")  # never go around a SOCKS proxy
     return urllib.request.build_opener(
-        urllib.request.ProxyHandler({"http": proxy, "https": proxy} if proxy else {}), _NoRedirect)
+        urllib.request.ProxyHandler({"http": proxy, "https": proxy} if proxy else {}), _NoRedirect
+    )
 
 
 def http_get(url: str) -> tuple[int, dict[str, str], str]:
@@ -165,6 +202,7 @@ def _location(http: Http, url: str, roots: tuple[str, ...]) -> tuple[str | None,
 
 # ----------------------------------------------------------------------------- Instagram
 
+
 def _ig_vx(http: Http, kind: str, code: str) -> dict | None:
     status, _h, page = http(f"https://vxinstagram.com/{kind}/{code}/")
     if status != 200:
@@ -177,12 +215,18 @@ def _ig_vx(http: Http, kind: str, code: str) -> dict | None:
     if not media or ".mp4" not in urlparse(media).path:
         return None
     name = re.sub(r"\s*\(@[^)]*\)\s*$", "", meta.get("og:title") or "")
-    return {"url": media, "width": _int(meta.get("og:video:width")), "height": _int(meta.get("og:video:height")),
-            "name": name, "text": meta.get("og:description") or ""}
+    return {
+        "url": media,
+        "width": _int(meta.get("og:video:width")),
+        "height": _int(meta.get("og:video:height")),
+        "name": name,
+        "text": meta.get("og:description") or "",
+    }
 
 
 def _ig_instafix(host: str) -> Callable[[Http, str, str], dict | None]:
     """eeinstagram / uuinstagram (InstaFix-style): og:video is a relative /videos/<code>/<n> that redirects."""
+
     def provider(http: Http, kind: str, code: str) -> dict | None:
         base = f"https://{host}"
         status, _h, page = http(f"{base}/{kind}/{code}/")
@@ -198,9 +242,14 @@ def _ig_instafix(host: str) -> Callable[[Http, str, str], dict | None]:
         media, headers = _location(http, video, _IG_CDN)
         if not media or ".mp4" not in urlparse(media).path:
             return None
-        return {"url": media, "width": _int(headers.get("x-video-width")),
-                "height": _int(headers.get("x-video-height")),
-                "name": (meta.get("twitter:title") or "").lstrip("@"), "text": meta.get("og:description") or ""}
+        return {
+            "url": media,
+            "width": _int(headers.get("x-video-width")),
+            "height": _int(headers.get("x-video-height")),
+            "name": (meta.get("twitter:title") or "").lstrip("@"),
+            "text": meta.get("og:description") or "",
+        }
+
     return provider
 
 
@@ -238,8 +287,11 @@ def _instagram_item(http: Http, base: str, code: str, index: int) -> tuple[str, 
 
 def _instagram_may_have_second_item(http: Http, code: str, provider: str) -> bool:
     # A video preview may represent only the first slide of a carousel.
-    hosts = ("uuinstagram.com", "eeinstagram.com") if provider == "uuinstagram.com" else (
-        "eeinstagram.com", "uuinstagram.com")
+    hosts = (
+        ("uuinstagram.com", "eeinstagram.com")
+        if provider == "uuinstagram.com"
+        else ("eeinstagram.com", "uuinstagram.com")
+    )
     for host in hosts:
         try:
             return _instagram_item(http, f"https://{host}", code, 2) is not None
@@ -266,11 +318,19 @@ def instagram_video(url: str, http: Http = http_get) -> dict | None:
             if kind == "p" and _instagram_may_have_second_item(http, code, name):
                 return None  # use the album path instead of returning only the first video
             log.info("instagram post read via %s", name)
-            return video_info(site="instagram", extractor_key="Instagram", vid=code,
-                              page_url=f"https://www.instagram.com/{kind}/{code}/", original_url=url,
-                              media_url=got["url"], title=_title(got["name"], got["text"], f"Instagram {code}"),
-                              uploader=_clean(got["name"], 60) or None, width=got["width"], height=got["height"],
-                              via=name)
+            return video_info(
+                site="instagram",
+                extractor_key="Instagram",
+                vid=code,
+                page_url=f"https://www.instagram.com/{kind}/{code}/",
+                original_url=url,
+                media_url=got["url"],
+                title=_title(got["name"], got["text"], f"Instagram {code}"),
+                uploader=_clean(got["name"], 60) or None,
+                width=got["width"],
+                height=got["height"],
+                via=name,
+            )
     return None
 
 
@@ -315,6 +375,7 @@ def instagram_album(url: str, http: Http = http_get) -> tuple[str, str, list[tup
 
 # ----------------------------------------------------------------------------- TikTok
 
+
 def _tiktok_path(url: str, http: Http) -> tuple[str, str, str] | None:
     """-> (path, user, video id); follows vm./vt. short links (up to 2 hops) to the real post."""
     for _hop in range(3):
@@ -352,13 +413,23 @@ def tiktok_video(url: str, http: Http = http_get) -> dict | None:
         return None
     log.info("tiktok post read via %s", name)
     text = meta.get("og:description") or meta.get("og:title") or ""
-    return video_info(site="tiktok", extractor_key="TikTok", vid=vid,
-                      page_url=f"https://www.tiktok.com{path}", original_url=url, media_url=video,
-                      title=_title(user, text, f"TikTok {vid}"), uploader=user,
-                      width=_int(meta.get("og:video:width")), height=_int(meta.get("og:video:height")), via=name)
+    return video_info(
+        site="tiktok",
+        extractor_key="TikTok",
+        vid=vid,
+        page_url=f"https://www.tiktok.com{path}",
+        original_url=url,
+        media_url=video,
+        title=_title(user, text, f"TikTok {vid}"),
+        uploader=user,
+        width=_int(meta.get("og:video:width")),
+        height=_int(meta.get("og:video:height")),
+        via=name,
+    )
 
 
 # ----------------------------------------------------------------------------- Reddit
+
 
 def reddit_video(url: str, http: Http = http_get) -> dict | None:
     if site_for(url) != "reddit" or _host(url).endswith("redd.it"):
@@ -381,16 +452,26 @@ def reddit_video(url: str, http: Http = http_get) -> dict | None:
     m = _REDDIT_POST.search(path) or _REDDIT_POST.search(meta.get("og:url") or "")
     vid = m.group(1) if m else hashlib.sha1(url.encode()).hexdigest()[:12]
     log.info("reddit post read via %s", name)
-    return video_info(site="reddit", extractor_key="Reddit", vid=vid, page_url=url,
-                      original_url=url, media_url=video,
-                      title=_clean(meta.get("og:title") or meta.get("og:description"), 150) or f"Reddit post {vid}",
-                      width=_int(meta.get("og:video:width")), height=_int(meta.get("og:video:height")), via=name)
+    return video_info(
+        site="reddit",
+        extractor_key="Reddit",
+        vid=vid,
+        page_url=url,
+        original_url=url,
+        media_url=video,
+        title=_clean(meta.get("og:title") or meta.get("og:description"), 150) or f"Reddit post {vid}",
+        width=_int(meta.get("og:video:width")),
+        height=_int(meta.get("og:video:height")),
+        via=name,
+    )
 
 
 # ----------------------------------------------------------------------------- entry point
 
 _SITES: dict[str, Callable[..., dict | None]] = {
-    "instagram": instagram_video, "tiktok": tiktok_video, "reddit": reddit_video,
+    "instagram": instagram_video,
+    "tiktok": tiktok_video,
+    "reddit": reddit_video,
 }
 
 
@@ -405,8 +486,12 @@ def find_video(url: str, http: Http = http_get, *, cobalt=None) -> dict | None:
         except Exception as e:  # noqa: BLE001
             log.info("mirror lookup failed (%s)", type(e).__name__)
         if site_for(url) != "instagram":  # Instagram records individual providers above
-            provider_stats.record({"tiktok": "tnktok.com", "reddit": "vxreddit.com"}.get(site_for(url), "mirror"),
-                                  "lookup", bool(got), started)
+            provider_stats.record(
+                {"tiktok": "tnktok.com", "reddit": "vxreddit.com"}.get(site_for(url), "mirror"),
+                "lookup",
+                bool(got),
+                started,
+            )
     if got is not None or cobalt is None:
         return got
     return cobalt_info(cobalt, url)
@@ -414,6 +499,7 @@ def find_video(url: str, http: Http = http_get, *, cobalt=None) -> dict | None:
 
 def cobalt_info(client, url: str, *, mode: str = "video", height: int = 1080) -> dict | None:
     from .cobalt import site_for as cobalt_site
+
     if not cobalt_site(url):
         return None
     started = time.monotonic()

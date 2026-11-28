@@ -146,6 +146,7 @@ class Database(UsersMixin, CacheMixin, QueuesMixin, FeedsMixin, HistoryMixin, St
         from ..stt_guard import SCHEMA as STT_SCHEMA
         from ..translate_guard import SCHEMA as TRANSLATE_SCHEMA
         from ..ui_state import SCHEMA as UI_SCHEMA
+
         await conn.executescript(SCHEMA + STT_SCHEMA + UI_SCHEMA + TRANSLATE_SCHEMA)
         await self._migrate(conn)
         await conn.commit()
@@ -165,16 +166,22 @@ class Database(UsersMixin, CacheMixin, QueuesMixin, FeedsMixin, HistoryMixin, St
 
         await _run(conn, "CREATE INDEX IF NOT EXISTS idx_users_access ON users(access_until)")
         # Older versions kept user ids, full links and media ids in the download stats: keep only the site.
-        old = await _all(conn, "SELECT id, url, key FROM downloads WHERE user_id IS NOT NULL "
-                               "OR (key LIKE '%:_%') OR (url LIKE 'http%://%/_%')")
+        old = await _all(
+            conn,
+            "SELECT id, url, key FROM downloads WHERE user_id IS NOT NULL "
+            "OR (key LIKE '%:_%') OR (url LIKE 'http%://%/_%')",
+        )
         for r in old:
             try:
                 host = urlsplit(r["url"] or "").hostname or ""
             except ValueError:
                 host = ""
             k = r["key"] or ""
-            await _run(conn, "UPDATE downloads SET user_id = NULL, url = ?, key = ? WHERE id = ?",
-                       (f"https://{host}/" if host else "", (k.split(":", 1)[0] + ":") if ":" in k else "", r["id"]))
+            await _run(
+                conn,
+                "UPDATE downloads SET user_id = NULL, url = ?, key = ? WHERE id = ?",
+                (f"https://{host}/" if host else "", (k.split(":", 1)[0] + ":") if ":" in k else "", r["id"]),
+            )
         if old:
             log.info("privacy: anonymised %d old download stat rows", len(old))
 

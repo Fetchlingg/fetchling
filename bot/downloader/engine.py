@@ -30,23 +30,27 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("bot.downloader")
 
+
 class Downloader(ExtractMixin, FetchMixin, OptionsMixin, PostprocessMixin, FallbacksMixin):
     def __init__(self, cfg: "Settings", cookies: "CookieManager"):
-        guard_ytdlp_postprocessing()   # yt-dlp's own ffmpeg/ffprobe calls: local media inputs only
+        guard_ytdlp_postprocessing()  # yt-dlp's own ffmpeg/ffprobe calls: local media inputs only
         self.cfg = cfg
         self.cookies = cookies
         self.cobalt = None
         if getattr(cfg, "cobalt_api_url", ""):
             from ..cobalt import Client
+
             try:
                 self.cobalt = Client(cfg.cobalt_api_url, getattr(cfg, "cobalt_api_key", ""))
             except ValueError:
                 log.warning("COBALT_API_URL invalid; optional provider disabled")
         # Separate pools so a burst of slow extractions (ask-mode / search) cannot starve the
         # worker threads that running downloads depend on.
-        self._mirror_first: dict[str, float] = {}   # site -> monotonic time until which mirrors are asked first
+        self._mirror_first: dict[str, float] = {}  # site -> monotonic time until which mirrors are asked first
         self._dl_pool = ThreadPoolExecutor(max_workers=cfg.max_concurrent_jobs + 2, thread_name_prefix="ytdl-dl")
-        self._extract_pool = ThreadPoolExecutor(max_workers=max(2, cfg.max_concurrent_jobs), thread_name_prefix="ytdl-ex")
+        self._extract_pool = ThreadPoolExecutor(
+            max_workers=max(2, cfg.max_concurrent_jobs), thread_name_prefix="ytdl-ex"
+        )
         self._hard_cap = max(0, cfg.download_hard_cap_mb) * 1024 * 1024
         self._ies: list | None = None
         self._ies_lock = threading.Lock()
@@ -61,14 +65,24 @@ class Downloader(ExtractMixin, FetchMixin, OptionsMixin, PostprocessMixin, Fallb
         # The bundled bin/*.exe are Windows binaries; only trust them on Windows (a cross-platform
         # checkout may carry them). On Linux fall through to the system ffmpeg/ffprobe/aria2c on PATH.
         _win = sys.platform == "win32"
-        self._ffmpeg = str(bin_dir / "ffmpeg.exe") if _win and (bin_dir / "ffmpeg.exe").exists() else (shutil.which("ffmpeg") or "ffmpeg")
-        self._ffprobe = str(bin_dir / "ffprobe.exe") if _win and (bin_dir / "ffprobe.exe").exists() else (shutil.which("ffprobe") or "ffprobe")
+        self._ffmpeg = (
+            str(bin_dir / "ffmpeg.exe")
+            if _win and (bin_dir / "ffmpeg.exe").exists()
+            else (shutil.which("ffmpeg") or "ffmpeg")
+        )
+        self._ffprobe = (
+            str(bin_dir / "ffprobe.exe")
+            if _win and (bin_dir / "ffprobe.exe").exists()
+            else (shutil.which("ffprobe") or "ffprobe")
+        )
         # Point yt-dlp's internal merge/remux at the ffmpeg we resolved, on every platform. (The old
         # code only set this when a bundled bin/ffmpeg.exe existed, so on Linux yt-dlp fell back to PATH
         # and failed to merge under a restricted PATH / systemd sandbox.)
         _fm = Path(self._ffmpeg)
         self._ffmpeg_loc = str(_fm.parent) if _fm.is_absolute() and _fm.exists() else None
-        self._aria2c = str(bin_dir / "aria2c.exe") if _win and (bin_dir / "aria2c.exe").exists() else shutil.which("aria2c")
+        self._aria2c = (
+            str(bin_dir / "aria2c.exe") if _win and (bin_dir / "aria2c.exe").exists() else shutil.which("aria2c")
+        )
         threading.Thread(target=self._warm, daemon=True, name="ytdl-warm").start()
 
     @property

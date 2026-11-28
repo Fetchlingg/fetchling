@@ -2,27 +2,35 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 import logging
+from dataclasses import replace
 from typing import Any
 
 from pyrogram import Client, filters
 from pyrogram import errors as tg_errors
-from pyrogram.types import (CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InlineQuery,
-                            InlineQueryResultArticle, InlineQueryResultCachedAudio, InlineQueryResultCachedDocument,
-                            InlineQueryResultCachedVideo, InputTextMessageContent, Message)
+from pyrogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InlineQuery,
+    InlineQueryResultArticle,
+    InlineQueryResultCachedAudio,
+    InlineQueryResultCachedDocument,
+    InlineQueryResultCachedVideo,
+    InputTextMessageContent,
+    Message,
+)
 
+from .. import spotify
+from ..downloader import Choice
+from ..errors import UserFacingError
 from . import keyboards as kb
 from . import texts
 from .ctx import Ctx, UserCtx
-from ..downloader import Choice
-from ..errors import UserFacingError
-from .. import spotify
 from .handlers_download import DownloadFlow
-from .i18n import _, _f, set_lang, use_lang
+from .i18n import _, _f, set_lang
+from .navigation import help_kb, match_label, reply_keyboard
 from .pipeline import Req, Session, access_lost
-from .navigation import match_label, reply_keyboard, help_kb
 from .util import BLOCKED_ERRORS, b64_decode, b64_encode, extract_urls, normalize_url, trim
 
 log = logging.getLogger(__name__)
@@ -32,6 +40,7 @@ INLINE_HEIGHTS = (1080, 720, 480, 360, 0)
 
 # --------------------------------------------------------------------------- views
 
+
 async def plan_summary(ctx: Ctx, user: UserCtx) -> str:
     used = await ctx.usage_today(user)
     return texts.plan_line(user.plan.name, user.plan.until, used, user.plan.daily_limit)
@@ -39,8 +48,10 @@ async def plan_summary(ctx: Ctx, user: UserCtx) -> str:
 
 def settings_view(ctx: Ctx, user: UserCtx) -> tuple[str, Any]:
     eff = user.settings.effective_quality(user.plan)
-    return (texts.settings_text(user.plan.name, user.plan.max_height),
-            kb.settings_kb(user.settings, eff, user.lang, ctx.cfg.languages))
+    return (
+        texts.settings_text(user.plan.name, user.plan.max_height),
+        kb.settings_kb(user.settings, eff, user.lang, ctx.cfg.languages),
+    )
 
 
 def deep_link_payload(ctx: Ctx, user_id: int, url: str) -> str:
@@ -67,6 +78,7 @@ def resolve_payload(ctx: Ctx, user_id: int, payload: str) -> str | None:
 async def cached_inline_media(ctx: Ctx, flow: DownloadFlow, user: UserCtx, url: str) -> dict[str, dict]:
     """First cached video/audio/document entry for the URL, keyed by 'video' / 'audio'."""
     from .pipeline import _blocked_media
+
     pipe = flow.pipe
     found: dict[str, dict] = {}
     if await pipe.quota_blocked(user, cached=True):
@@ -96,12 +108,14 @@ def inline_result(entry: dict) -> Any:
     if kind == "audio":
         return InlineQueryResultCachedAudio(audio_file_id=entry["file_id"], caption=cap)
     if kind in ("video", "animation"):
-        return InlineQueryResultCachedVideo(video_file_id=entry["file_id"], title=("🎬 " if kind == "video" else "") + title,
-                                            caption=cap)
+        return InlineQueryResultCachedVideo(
+            video_file_id=entry["file_id"], title=("🎬 " if kind == "video" else "") + title, caption=cap
+        )
     return InlineQueryResultCachedDocument(document_file_id=entry["file_id"], title=title, caption=cap)
 
 
 # --------------------------------------------------------------------------- registration
+
 
 def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
 
@@ -157,9 +171,10 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
         text = texts.status_text(user.plan.name, user.plan.until, used, user.plan.daily_limit, total, mb, user.id)
         jobs = [j for j in ctx.user_jobs.all() if j.user_id == user.id]
         rows = []
-        if jobs:   # what is running right now, each with its own cancel button
+        if jobs:  # what is running right now, each with its own cancel button
             import time as _t
             from urllib.parse import urlsplit
+
             text += "\n\n" + _f("⏳ <b>Running now: {n}</b>", n=len(jobs))
             for j in jobs[:10]:
                 url = getattr(getattr(j, "resume", None), "url", "") or ""
@@ -191,7 +206,9 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
         n = ctx.user_jobs.cancel_user(user.id)
         if ctx.db is not None:
             n += await ctx.db.live_remove(user.id)
-        await ctx.send(m.chat.id, _(texts.CANCELLING) if n or pending else _(texts.NO_ACTIVE_JOBS), reply_keyboard(user), m.id)
+        await ctx.send(
+            m.chat.id, _(texts.CANCELLING) if n or pending else _(texts.NO_ACTIVE_JOBS), reply_keyboard(user), m.id
+        )
 
     async def navigation_text(user, m):
         action = match_label(m.text or "")
@@ -210,6 +227,7 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
         elif action == "help":
             await ctx.send(m.chat.id, texts.help_text(ctx.cfg.brand, user.id in ctx.cfg.admin_ids), help_kb())
         return True
+
     flow.navigation_text = navigation_text
 
     # ---- generic callbacks ---------------------------------------------------------------------
@@ -225,9 +243,9 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
         if user is None or q.message is None:
             return
         await q.answer()
-        if q.data == "xx":                      # ✖ Close: remove the message
+        if q.data == "xx":  # ✖ Close: remove the message
             await ctx.delete(q.message.chat.id, q.message.id)
-        elif q.data == "x":                     # 🏠 Main menu
+        elif q.data == "x":  # 🏠 Main menu
             await flow.nav.pending.clear(user.id, user.id)
             ctx.clear_cut_wait(user.id)
             await send_welcome(user, q.message.chat.id, q.message.id if q.message.text else None)
@@ -249,11 +267,16 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
             s.keyboard = not s.keyboard
         elif action == "target":
             from ..translation import LANGUAGES
-            rows = [[kb.Btn(name, callback_data="st:settarget:"+code)] for code,name in LANGUAGES.items()]
+
+            rows = [[kb.Btn(name, callback_data="st:settarget:" + code)] for code, name in LANGUAGES.items()]
             rows.insert(0, [kb.Btn(_("Interface language"), callback_data="st:settarget:auto")])
-            view = (_("🌐 Choose a translation language:"), kb.Markup(rows + [[kb.Btn(_("« Back"), callback_data="st:open")]]))
+            view = (
+                _("🌐 Choose a translation language:"),
+                kb.Markup(rows + [[kb.Btn(_("« Back"), callback_data="st:open")]]),
+            )
         elif action == "settarget":
             from ..translation import LANGUAGES
+
             if len(parts) < 3 or parts[2] not in (*LANGUAGES, "auto"):
                 await q.answer()
                 return
@@ -273,8 +296,11 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
         elif action == "adv":
             s.advanced = not s.advanced
         elif action in ("codec", "alang", "slang"):
-            field, order = {"codec": ("codec", kb.CODECS), "alang": ("audio_lang", kb.AUDIO_LANGS),
-                            "slang": ("sub_langs", kb.SUB_LANGS)}[action]
+            field, order = {
+                "codec": ("codec", kb.CODECS),
+                "alang": ("audio_lang", kb.AUDIO_LANGS),
+                "slang": ("sub_langs", kb.SUB_LANGS),
+            }[action]
             cur = getattr(s, field)
             setattr(s, field, order[(order.index(cur) + 1) % len(order)] if cur in order else order[0])
         elif action == "af":
@@ -297,8 +323,13 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
         if action not in ("open", "q", "lang", "target"):
             await ctx.save_settings(user)
         if action in ("setl", "keyboard"):
-            note = (_('✅ Language changed.') if action == "setl" else
-                    _('⌨️ Keyboard is on.') if user.settings.keyboard else _('⌨️ Keyboard hidden.'))
+            note = (
+                _("✅ Language changed.")
+                if action == "setl"
+                else _("⌨️ Keyboard is on.")
+                if user.settings.keyboard
+                else _("⌨️ Keyboard hidden.")
+            )
             await flow.nav.restore(user, q.message.chat.id, force=True, note=note)
         await q.answer()
         text, markup = view or settings_view(ctx, user)
@@ -363,16 +394,20 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
                 await ctx.send_error(user.id, "quota")
                 return
             choice = Choice(kind="audio") if row.get("kind") == "audio" else None
-            markup = None if row.get("kind") == "photo" else kb.delivered_kb(
-                pipe.new_session(user.id, row["url"], None, choice), share_url=row['url'])
+            markup = (
+                None
+                if row.get("kind") == "photo"
+                else kb.delivered_kb(pipe.new_session(user.id, row["url"], None, choice), share_url=row["url"])
+            )
             ids: list[int] = []
             msg_ids = row.get("msg_ids") or []
             try:
                 for i, mid in enumerate(msg_ids, 1):
-                    if access_lost(ctx, user):   # /revoke landed while the parts were being copied
+                    if access_lost(ctx, user):  # /revoke landed while the parts were being copied
                         return
-                    sent = await app.copy_message(user.id, user.id, int(mid),
-                                                  reply_markup=markup if i == len(msg_ids) else None)
+                    sent = await app.copy_message(
+                        user.id, user.id, int(mid), reply_markup=markup if i == len(msg_ids) else None
+                    )
                     ids.append(sent.id)
             except BLOCKED_ERRORS:
                 return
@@ -387,7 +422,7 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
                 try:
                     sent_ids = await pipe.send_cached(user.id, media, markup, user=user)
                 except UserFacingError:
-                    return   # /revoke landed while sending
+                    return  # /revoke landed while sending
                 if sent_ids:
                     await pipe.consume(user, cached=True)
                     await ctx.db.history_update_msgs(user.id, row["id"], sent_ids)
@@ -453,13 +488,20 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
         payload = deep_link_payload(ctx, user.id, url)
         link = f"https://t.me/{ctx.bot_username}?start={payload}"
         if not results:
-            results = [InlineQueryResultArticle(
-                title=_("⬇️ Open the bot to download"),
-                description=trim(url, 70),
-                input_message_content=InputTextMessageContent(
-                    f"🔗 {url}\n\n" + _f("Get it with the bot: {link}", link=link)),
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(_("⬇️ Open bot"), url=link)]]),
-            )]
-        await iq.answer(results, cache_time=10, is_personal=True,
-                        switch_pm_text=_("Open bot") if not found else "", switch_pm_parameter=payload if not found else "")
-
+            results = [
+                InlineQueryResultArticle(
+                    title=_("⬇️ Open the bot to download"),
+                    description=trim(url, 70),
+                    input_message_content=InputTextMessageContent(
+                        f"🔗 {url}\n\n" + _f("Get it with the bot: {link}", link=link)
+                    ),
+                    reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(_("⬇️ Open bot"), url=link)]]),
+                )
+            ]
+        await iq.answer(
+            results,
+            cache_time=10,
+            is_personal=True,
+            switch_pm_text=_("Open bot") if not found else "",
+            switch_pm_parameter=payload if not found else "",
+        )

@@ -4,14 +4,37 @@ import re
 from collections.abc import Iterator
 from math import isfinite
 
-
 _LANGUAGE_NAMES = {
-    "ar": "Arabic", "bn": "Bengali", "cs": "Czech", "da": "Danish", "de": "German",
-    "el": "Greek", "en": "English", "es": "Spanish", "fa": "Persian", "fi": "Finnish",
-    "fr": "French", "he": "Hebrew", "hi": "Hindi", "hu": "Hungarian", "id": "Indonesian",
-    "it": "Italian", "ja": "Japanese", "ko": "Korean", "nl": "Dutch", "no": "Norwegian",
-    "pl": "Polish", "pt": "Portuguese", "ro": "Romanian", "ru": "Russian", "sv": "Swedish",
-    "th": "Thai", "tr": "Turkish", "uk": "Ukrainian", "vi": "Vietnamese", "zh": "Chinese",
+    "ar": "Arabic",
+    "bn": "Bengali",
+    "cs": "Czech",
+    "da": "Danish",
+    "de": "German",
+    "el": "Greek",
+    "en": "English",
+    "es": "Spanish",
+    "fa": "Persian",
+    "fi": "Finnish",
+    "fr": "French",
+    "he": "Hebrew",
+    "hi": "Hindi",
+    "hu": "Hungarian",
+    "id": "Indonesian",
+    "it": "Italian",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "nl": "Dutch",
+    "no": "Norwegian",
+    "pl": "Polish",
+    "pt": "Portuguese",
+    "ro": "Romanian",
+    "ru": "Russian",
+    "sv": "Swedish",
+    "th": "Thai",
+    "tr": "Turkish",
+    "uk": "Ukrainian",
+    "vi": "Vietnamese",
+    "zh": "Chinese",
 }
 _LANGUAGE_CODE = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 _ORIGINAL_NOTE = re.compile(r"\boriginal\b", re.IGNORECASE)
@@ -27,8 +50,15 @@ _CODEC_FILTERS = {
     "vp9": "[vcodec~='^vp0?9']",
 }
 _CODEC_PREFIXES = {
-    "avc1": "avc", "avc3": "avc", "h264": "avc", "av01": "av1", "vp09": "vp9",
-    "vp08": "vp8", "hev1": "hevc", "hvc1": "hevc", "h265": "hevc",
+    "avc1": "avc",
+    "avc3": "avc",
+    "h264": "avc",
+    "av01": "av1",
+    "vp09": "vp9",
+    "vp08": "vp8",
+    "hev1": "hevc",
+    "hvc1": "hevc",
+    "h265": "hevc",
 }
 _HTTP_URLS = ("https://", "http://")
 _TABLE_HLS = {"m3u8", "m3u8_native"}
@@ -72,7 +102,9 @@ def _language_note(note: str) -> str:
     head = re.split(r"[,(]", note, maxsplit=1)[0].strip()
     head = _TRACK_SUFFIX.sub("", head)
     if (
-        head and head[0].isalpha() and not _TECHNICAL_NOTE.search(head)
+        head
+        and head[0].isalpha()
+        and not _TECHNICAL_NOTE.search(head)
         and all(char.isalpha() or char in " -–'’" for char in head)
     ):
         return head
@@ -92,7 +124,7 @@ def audio_languages(info: dict) -> list[dict]:
             continue
         note = fmt.get("format_note") or ""
         name = _language_note(note)
-        if name and name.casefold() != code.casefold():   # a bare code ("bn") is no name: use the table
+        if name and name.casefold() != code.casefold():  # a bare code ("bn") is no name: use the table
             names.setdefault(code, name)
         preference = _number(fmt.get("language_preference"))
         if preference is None:
@@ -117,8 +149,7 @@ def subtitle_languages(info: dict) -> dict[str, list[str]]:
     """List manual subtitles and up to 20 untranslated automatic captions."""
     manual = {code for code in info.get("subtitles") or {} if code and code != "live_chat"}
     auto = {
-        code for code in info.get("automatic_captions") or {}
-        if code and ("-" not in code or code.endswith("-orig"))
+        code for code in info.get("automatic_captions") or {} if code and ("-" not in code or code.endswith("-orig"))
     }
     return {"manual": sorted(manual), "auto": sorted(auto)[:20]}
 
@@ -198,20 +229,22 @@ def format_table(info: dict, limit: int = 40) -> list[dict]:
 
     duration = _number(info.get("duration"))
     rows = []
-    for fmt, kind in (videos + audios)[:max(0, limit)]:
+    for fmt, kind in (videos + audios)[: max(0, limit)]:
         height = _height(fmt) if kind != "audio" else 0
         codec_key = "acodec" if kind == "audio" else "vcodec"
         codec = (fmt.get(codec_key) or "").lower().split(".", 1)[0]
-        rows.append({
-            "id": fmt.get("format_id") or "",
-            "kind": kind,
-            "res": f"{height}p" if height else "",
-            "codec": _CODEC_PREFIXES.get(codec, codec),
-            "ext": fmt.get("ext") or "",
-            "size": _size(fmt, duration),
-            "lang": fmt.get("language") or "",
-            "note": (fmt.get("format_note") or "").strip()[:30],
-        })
+        rows.append(
+            {
+                "id": fmt.get("format_id") or "",
+                "kind": kind,
+                "res": f"{height}p" if height else "",
+                "codec": _CODEC_PREFIXES.get(codec, codec),
+                "ext": fmt.get("ext") or "",
+                "size": _size(fmt, duration),
+                "lang": fmt.get("language") or "",
+                "note": (fmt.get("format_note") or "").strip()[:30],
+            }
+        )
     return rows
 
 

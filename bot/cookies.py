@@ -9,6 +9,7 @@ file on close, so every job gets its own private copy (``job_cookiefile``).
 
 Pure stdlib, thread-safe.
 """
+
 from __future__ import annotations
 
 import json
@@ -30,11 +31,11 @@ _SECOND_LEVEL = {"co", "com", "org", "net", "gov", "ac", "edu", "or", "ne", "go"
 
 @dataclass(frozen=True)
 class Cookie:
-    domain: str       # without HttpOnly prefix, with leading dot iff include_subdomains
+    domain: str  # without HttpOnly prefix, with leading dot iff include_subdomains
     include_subdomains: bool
     path: str
     secure: bool
-    expires: int      # 0 = session
+    expires: int  # 0 = session
     name: str
     value: str
     http_only: bool = False
@@ -44,15 +45,17 @@ class Cookie:
 
     def line(self) -> str:
         dom = (HTTPONLY if self.http_only else "") + self.domain
-        return "\t".join((
-            dom,
-            "TRUE" if self.include_subdomains else "FALSE",
-            self.path,
-            "TRUE" if self.secure else "FALSE",
-            str(self.expires),
-            self.name,
-            self.value,
-        ))
+        return "\t".join(
+            (
+                dom,
+                "TRUE" if self.include_subdomains else "FALSE",
+                self.path,
+                "TRUE" if self.secure else "FALSE",
+                str(self.expires),
+                self.name,
+                self.value,
+            )
+        )
 
 
 def _clean(s: str) -> str:
@@ -77,11 +80,12 @@ def _truthy(v: str) -> bool | None:
     return None
 
 
-def _make_cookie(domain: str, sub: bool | None, path: str, secure: bool, expires: int,
-                 name: str, value: str, http_only: bool) -> Cookie | None:
+def _make_cookie(
+    domain: str, sub: bool | None, path: str, secure: bool, expires: int, name: str, value: str, http_only: bool
+) -> Cookie | None:
     domain = domain.strip()
     if domain.startswith(HTTPONLY):
-        domain = domain[len(HTTPONLY):]
+        domain = domain[len(HTTPONLY) :]
         http_only = True
     if not domain or not name:
         return None
@@ -105,7 +109,7 @@ def parse_netscape(text: str) -> list[Cookie]:
         http_only = False
         if line.startswith(HTTPONLY):
             http_only = True
-            line = line[len(HTTPONLY):]
+            line = line[len(HTTPONLY) :]
         elif line.startswith("#"):
             continue
         # proper tabs first; otherwise (mangled paste) split on any whitespace
@@ -156,8 +160,14 @@ def parse_json(text: str) -> list[Cookie]:
         if session or exp is None or exp < 0:
             exp = 0
         c = _make_cookie(
-            domain, sub, item.get("path") or "/", bool(item.get("secure")), exp,
-            name, str(value if value is not None else ""), bool(item.get("httpOnly")),
+            domain,
+            sub,
+            item.get("path") or "/",
+            bool(item.get("secure")),
+            exp,
+            name,
+            str(value if value is not None else ""),
+            bool(item.get("httpOnly")),
         )
         if c:
             out.append(c)
@@ -279,9 +289,15 @@ class CookieManager:
             out = []
             for (dom, fname), exps in sorted(groups.items()):
                 real = [e for e in exps if e > 0]
-                out.append({"domain": dom, "count": len(exps),
-                            "expires": min(real) if real else None,
-                            "latest": max(real) if real else None, "file": fname})
+                out.append(
+                    {
+                        "domain": dom,
+                        "count": len(exps),
+                        "expires": min(real) if real else None,
+                        "latest": max(real) if real else None,
+                        "file": fname,
+                    }
+                )
             return out
 
     def has_cookies_for(self, domain_suffix: str) -> bool:

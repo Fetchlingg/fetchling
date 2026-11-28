@@ -1,4 +1,5 @@
 """Collect many links from one message or a .txt file."""
+
 from __future__ import annotations
 
 import re

@@ -10,9 +10,9 @@ from pyrogram import Client, enums
 from pyrogram.types import BotCommand, BotCommandScopeChat
 
 from ..downloader import Choice
+from .access_gate import register_access_gate
 from .ctx import Ctx
 from .fastclient import FastClient
-from .access_gate import register_access_gate
 from .handlers_admin import register_admin_handlers
 from .handlers_download import DownloadFlow, register_download_handlers
 from .handlers_user import register_user_handlers
@@ -28,6 +28,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from ..downloader import Downloader
 
 log = logging.getLogger(__name__)
+
 
 def user_commands():
     return [
@@ -48,8 +49,6 @@ def user_commands():
     ]
 
 
-
-
 def owner_commands():
     """The owner's own menu: the normal commands plus the owner-only ones (shown only in the owner's chat)."""
     return user_commands() + [
@@ -68,26 +67,31 @@ def owner_commands():
 
 async def configure_navigation(client, cfg):
     from pyrogram import raw
+
     # Clear/default commands plus the translated languages this bot offers.
     for lang in ("", *cfg.languages):
         try:
             with use_lang(lang or "en"):
                 await client.set_bot_commands(user_commands(), language_code=lang)
-                description = _("Send a link, file, voice note or song name. Open Tools to convert, identify, transcribe or translate.")
+                description = _(
+                    "Send a link, file, voice note or song name. Open Tools to convert, identify, transcribe or translate."
+                )
                 short = _("Downloads, music and a small toolbox.")
                 await client.invoke(raw.functions.bots.SetBotInfo(lang_code=lang, description=description, about=short))
         except Exception:
             log.warning("Could not configure Telegram navigation for %s", lang or "default")
     try:
-        await client.invoke(raw.functions.bots.SetBotMenuButton(user_id=await client.resolve_peer('me'),
-            button=raw.types.BotMenuButtonCommands()))
+        await client.invoke(
+            raw.functions.bots.SetBotMenuButton(
+                user_id=await client.resolve_peer("me"), button=raw.types.BotMenuButtonCommands()
+            )
+        )
     except Exception:
         log.warning("Could not configure Telegram Menu button")
     try:
         await client.set_bot_commands(owner_commands(), scope=BotCommandScopeChat(cfg.owner_id))
     except Exception:
         log.warning("Could not set the owner's command menu (send /start to the bot once, then restart it)")
-
 
 
 class TgApp:
@@ -137,8 +141,16 @@ class TgApp:
             if user is None or access_lost(ctx, user):
                 await ctx.db.pending_remove(row["id"])  # no longer allowed: drop it
                 return
-            req = Req(user, int(row["chat_id"]), row["url"], Choice.parse(row["choice"]), row.get("reply_to"),
-                      None, row.get("extra"), row.get("meta"))
+            req = Req(
+                user,
+                int(row["chat_id"]),
+                row["url"],
+                Choice.parse(row["choice"]),
+                row.get("reply_to"),
+                None,
+                row.get("extra"),
+                row.get("meta"),
+            )
             try:
                 with use_lang(user.lang):
                     await ctx.send(req.chat_id, _("▶️ I'm back. Starting your download again."), None, req.reply_to)
@@ -149,7 +161,7 @@ class TgApp:
 
             async def run_then_forget() -> None:
                 # the saved row stays until the pipeline has handled it, so another crash before that loses nothing
-                for _wait in range(120):   # their other downloads first: a "busy" refusal would lose this one
+                for _wait in range(120):  # their other downloads first: a "busy" refusal would lose this one
                     if ctx.draining or ctx.user_jobs.count(user.id) < max(1, user.plan.max_jobs):
                         break
                     await asyncio.sleep(5)
@@ -158,7 +170,7 @@ class TgApp:
                     return
                 ok = await self.flow.pipe.request(req)
                 if not ok and ctx.draining and not req.resaved:
-                    return   # refused by a restart, and saving it again failed: keep the original row
+                    return  # refused by a restart, and saving it again failed: keep the original row
                 # Delivered: forget it, even during a restart (keeping it would send it twice).
                 # Refused during a restart: it was saved again as a new row, so this one goes.
                 # Any other refusal (no access, quota, error) has already been told to the person.
@@ -201,25 +213,35 @@ def register_self_guard(client: Client) -> None:
 
 def build_app(cfg: "Settings", db: "Database", downloader: "Downloader", cookies: "CookieManager") -> TgApp:
     client = FastClient(
-        "bot", api_id=cfg.api_id, api_hash=cfg.api_hash, bot_token=cfg.bot_token, workdir=str(cfg.data_dir),
-        workers=32, max_concurrent_transmissions=4, parse_mode=enums.ParseMode.HTML,
-        upload_connections=cfg.upload_connections)
+        "bot",
+        api_id=cfg.api_id,
+        api_hash=cfg.api_hash,
+        bot_token=cfg.bot_token,
+        workdir=str(cfg.data_dir),
+        workers=32,
+        max_concurrent_transmissions=4,
+        parse_mode=enums.ParseMode.HTML,
+        upload_connections=cfg.upload_connections,
+    )
     ctx = Ctx(cfg, db, downloader, cookies, client=client)
     flow = DownloadFlow(ctx)
     ctx.subs = Subscriptions(ctx, flow.pipe)
     ctx.health = Health(ctx)
     from .wait_sticker import WaitSticker
+
     ctx.wait_sticker = WaitSticker(client, ctx.cfg.wait_sticker_pack) if ctx.cfg.wait_sticker_pack else None
     register_self_guard(client)
     register_admin_handlers(client, ctx)
-    register_access_gate(client, ctx)          # not the owner and not granted -> "private bot" card, nothing else
+    register_access_gate(client, ctx)  # not the owner and not granted -> "private bot" card, nothing else
     from .join_and_groups import register_join_and_groups
+
     register_join_and_groups(client, ctx, flow)  # optional JOIN_CHANNEL, ALLOWED_GROUPS
     register_user_handlers(client, ctx, flow)
     register_download_handlers(client, ctx, flow)
     flow.live.register(client)
     from .navigation import register_navigation
     from .translations import register_translations
+
     register_navigation(client, ctx, flow)
     register_translations(client, ctx, flow)
     return TgApp(client, ctx, flow)

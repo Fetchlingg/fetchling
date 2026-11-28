@@ -16,17 +16,17 @@ How it works:
 from __future__ import annotations
 
 import asyncio
-import json
 import dataclasses
+import json
 import logging
 import random
 import re
 import time
 from typing import TYPE_CHECKING, Any
 
-from ..redact import redact_urls
 from .. import spotify
 from ..downloader import MediaInfo
+from ..redact import redact_urls
 from . import texts
 from .ctx import access_lost
 from .i18n import use_lang
@@ -38,14 +38,15 @@ if TYPE_CHECKING:  # pragma: no cover
 
 log = logging.getLogger(__name__)
 
-FEED_GAP = (4.0, 9.0)          # pause between two feed checks (seconds)
-LOOP_TICK = 60.0               # how often the loop looks for due feeds
-FAILS_BEFORE_WARN = 12         # ~6 h of failures at the default 30-min interval -> tell the admin once
-MAX_QUEUED_PER_CHECK = 50   # new uploads queued per feed per check (the rest are marked seen)
-MAX_DELIVERY_ATTEMPTS = 6      # ~3 h of retries at the default interval, then the upload is skipped for that follower
+FEED_GAP = (4.0, 9.0)  # pause between two feed checks (seconds)
+LOOP_TICK = 60.0  # how often the loop looks for due feeds
+FAILS_BEFORE_WARN = 12  # ~6 h of failures at the default 30-min interval -> tell the admin once
+MAX_QUEUED_PER_CHECK = 50  # new uploads queued per feed per check (the rest are marked seen)
+MAX_DELIVERY_ATTEMPTS = 6  # ~3 h of retries at the default interval, then the upload is skipped for that follower
 
-_YT_CHANNEL = re.compile(r"^https?://(?:www\.|m\.)?youtube\.com/(@[\w.\-]+|channel/[\w\-]+|c/[\w\-]+|user/[\w\-]+)/?$",
-                         re.IGNORECASE)
+_YT_CHANNEL = re.compile(
+    r"^https?://(?:www\.|m\.)?youtube\.com/(@[\w.\-]+|channel/[\w\-]+|c/[\w\-]+|user/[\w\-]+)/?$", re.IGNORECASE
+)
 
 
 def feed_url(url: str) -> str:
@@ -62,7 +63,9 @@ def entry_id(entry: dict) -> str:
     track = entry.get("spotify")
     if track is not None:
         src = getattr(track, "src", "spotify")
-        prefix = "sp" if src == "spotify" or (src == "apple" and str(getattr(track, "id", "")).startswith("apple:")) else src
+        prefix = (
+            "sp" if src == "spotify" or (src == "apple" and str(getattr(track, "id", "")).startswith("apple:")) else src
+        )
         return f"{prefix}:{getattr(track, 'id', '') or getattr(track, 'label', '')}"
     return str(entry.get("id") or entry.get("url") or entry.get("webpage_url") or "")
 
@@ -71,7 +74,7 @@ def new_entries(entries: list[dict], seen: list[str]) -> list[dict]:
     """Entries not seen before, oldest first (feeds list newest first)."""
     known = set(seen)
     # Accept watermarks written by the already-deployed sprint as well as pre-sprint IDs.
-    known.update('sp:' + value[6:] for value in seen if value.startswith('apple:apple:'))
+    known.update("sp:" + value[6:] for value in seen if value.startswith("apple:apple:"))
     fresh = [e for e in entries if entry_id(e) and entry_id(e) not in known]
     return list(reversed(fresh))
 
@@ -126,8 +129,9 @@ class Subscriptions:
         ctx = self.ctx
         if not ctx.cfg.subs_enabled or ctx.draining:
             return 0
-        due = await ctx.db.feeds_due(int(time.time()) - ctx.cfg.subs_check_minutes * 60,
-                                     owners=frozenset(ctx.cfg.admin_ids))
+        due = await ctx.db.feeds_due(
+            int(time.time()) - ctx.cfg.subs_check_minutes * 60, owners=frozenset(ctx.cfg.admin_ids)
+        )
         for i, feed in enumerate(due):
             if i:
                 await asyncio.sleep(random.uniform(*FEED_GAP))
@@ -162,16 +166,21 @@ class Subscriptions:
             if fails >= FAILS_BEFORE_WARN and url not in self._warned:
                 self._warned.add(url)
                 for chat in ctx.admin_targets():
-                    ctx.spawn(ctx.send(chat, f"🔔⚠️ A followed feed on <code>{texts.esc(redact_urls(url))}</code> "
-                                             f"keeps failing ({fails}×)."),
-                              "feed-warn")
+                    ctx.spawn(
+                        ctx.send(
+                            chat,
+                            f"🔔⚠️ A followed feed on <code>{texts.esc(redact_urls(url))}</code> "
+                            f"keeps failing ({fails}×).",
+                        ),
+                        "feed-warn",
+                    )
             await self._drain(url)
             return 0
         self._warned.discard(url)
         seen = list(feed.get("seen") or [])
         fresh = new_entries(entries, seen)
         # Queue every new upload (bounded); SUBS_MAX_NEW_PER_CHECK limits how many go out per check, in _drain.
-        send = fresh[:MAX_QUEUED_PER_CHECK]   # oldest first: newer uploads stay at the top of the listing
+        send = fresh[:MAX_QUEUED_PER_CHECK]  # oldest first: newer uploads stay at the top of the listing
         later = {entry_id(e) for e in fresh[MAX_QUEUED_PER_CHECK:]}
         # uploads over the bound stay unseen, so the next check queues them instead of skipping them
         all_ids = [entry_id(e) for e in entries if entry_id(e) and entry_id(e) not in later]
@@ -227,14 +236,15 @@ class Subscriptions:
             for e in entries:
                 try:
                     if ctx.draining or await pipe.quota_blocked(user, cached=False):
-                        return None      # restart pending / out of quota: wait, no try used
+                        return None  # restart pending / out of quota: wait, no try used
                     track = e.get("spotify")
                     if track is not None:
                         yt = await pipe.spotify_match(track)
                         if not yt:
                             return False
-                        req = Req(user, user.id, yt, pipe.spotify_choice(user, track), meta=spotify_meta(track),
-                                  quiet=True)
+                        req = Req(
+                            user, user.id, yt, pipe.spotify_choice(user, track), meta=spotify_meta(track), quiet=True
+                        )
                     else:
                         url = e.get("url") or e.get("webpage_url")
                         if not url:

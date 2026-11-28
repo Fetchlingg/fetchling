@@ -43,21 +43,59 @@ from .util import BLOCKED_ERRORS, chat_action, with_flood_retry
 log = logging.getLogger(__name__)
 
 DOWNLOAD_TIMEOUT = 2 * 3600.0
-DIRECT_LIMIT = 20 * 1024 * 1024       # Telegram fetches links to non-photo files up to 20 MB
-DIRECT_TIMEOUT = 25.0                 # normally a few seconds; past this, upload it ourselves
-DIRECT_SKIP_SECONDS = 45 * 60.0       # a site whose links Telegram keeps failing to fetch is not tried for a while
-DIRECT_FAIL_WINDOW = 10 * 60.0        # ...but only after two failures within this many seconds
-PHOTO_LIMIT = 10 * 1024 * 1024        # Telegram photos: bigger images go as files
-ALBUM_SIZE = 10                       # items per Telegram album
+DIRECT_LIMIT = 20 * 1024 * 1024  # Telegram fetches links to non-photo files up to 20 MB
+DIRECT_TIMEOUT = 25.0  # normally a few seconds; past this, upload it ourselves
+DIRECT_SKIP_SECONDS = 45 * 60.0  # a site whose links Telegram keeps failing to fetch is not tried for a while
+DIRECT_FAIL_WINDOW = 10 * 60.0  # ...but only after two failures within this many seconds
+PHOTO_LIMIT = 10 * 1024 * 1024  # Telegram photos: bigger images go as files
+ALBUM_SIZE = 10  # items per Telegram album
 
 # Executable / script / installer file types granted users may NOT receive. The owner bypasses this
 # (plan.allow_any_filetype). The bot only ever *delivers* files, never runs them.
-UNSAFE_EXTS = frozenset({
-    ".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".pif", ".cpl", ".msc", ".hta", ".reg", ".lnk",
-    ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
-    ".jar", ".apk", ".app", ".dmg", ".pkg", ".deb", ".rpm", ".appimage", ".run", ".bin", ".elf",
-    ".dll", ".sys", ".so", ".o", ".sh", ".bash", ".zsh", ".ksh", ".csh",
-})
+UNSAFE_EXTS = frozenset(
+    {
+        ".exe",
+        ".msi",
+        ".bat",
+        ".cmd",
+        ".com",
+        ".scr",
+        ".pif",
+        ".cpl",
+        ".msc",
+        ".hta",
+        ".reg",
+        ".lnk",
+        ".ps1",
+        ".psm1",
+        ".vbs",
+        ".vbe",
+        ".js",
+        ".jse",
+        ".wsf",
+        ".wsh",
+        ".jar",
+        ".apk",
+        ".app",
+        ".dmg",
+        ".pkg",
+        ".deb",
+        ".rpm",
+        ".appimage",
+        ".run",
+        ".bin",
+        ".elf",
+        ".dll",
+        ".sys",
+        ".so",
+        ".o",
+        ".sh",
+        ".bash",
+        ".zsh",
+        ".ksh",
+        ".csh",
+    }
+)
 
 
 def _blocked_media(media: list[dict]) -> bool:
@@ -90,7 +128,7 @@ class Pipeline(PlaylistMixin):
     def __init__(self, ctx: Ctx) -> None:
         self.ctx = ctx
         self.quota = DailyQuota(ctx)
-        self._direct_skip: dict[str, float] = {}   # extractor -> monotonic time until which direct send is off
+        self._direct_skip: dict[str, float] = {}  # extractor -> monotonic time until which direct send is off
         self._direct_fails: dict[str, list[float]] = {}
 
     @staticmethod
@@ -101,33 +139,57 @@ class Pipeline(PlaylistMixin):
 
     async def offer_live(self, req, info):
         from .live import LiveWaits
+
         await LiveWaits(self).offer(req, info)
 
     def features_for(self, info, cached=None):
-        flags = dict(getattr(info, 'feature_flags', cached or {}))
+        flags = dict(getattr(info, "feature_flags", cached or {}))
         from ..speech import enabled
+
         if enabled(self.ctx.cfg):
-            flags['transcript'] = True
+            flags["transcript"] = True
         return flags
 
     # ------------------------------------------------------------------ choices / keys
     def make_choice(
-        self, user: UserCtx, *, kind: str = "video", height: int | None = None, audio_fmt: str | None = None,
-        section: str = "", extra: str = "",
+        self,
+        user: UserCtx,
+        *,
+        kind: str = "video",
+        height: int | None = None,
+        audio_fmt: str | None = None,
+        section: str = "",
+        extra: str = "",
     ) -> Choice:
         s, plan = user.settings, user.plan
-        adv = bool(getattr(s, "advanced", False))   # the extra preferences only count in Advanced mode
+        adv = bool(getattr(s, "advanced", False))  # the extra preferences only count in Advanced mode
         alang = (getattr(s, "audio_lang", "") or "") if adv else ""
         alang = "" if alang == "orig" else alang
         slangs = _sub_langs_token(getattr(s, "sub_langs", "") if adv else "")
         if kind == "audio":
-            return Choice(kind="audio", audio_fmt=audio_fmt or s.audio, as_document=s.doc, sponsorblock=s.sb,
-                          section=section, extra=extra, alang=alang)
+            return Choice(
+                kind="audio",
+                audio_fmt=audio_fmt or s.audio,
+                as_document=s.doc,
+                sponsorblock=s.sb,
+                section=section,
+                extra=extra,
+                alang=alang,
+            )
         q = s.quality if height is None else height
         eff = q if plan.max_height >= UNLIMITED_HEIGHT else min(q or plan.max_height, plan.max_height)
-        return Choice(kind="video", height=eff, as_document=s.doc, sponsorblock=s.sb, subs=s.subs,
-                      section=section, extra=extra, alang=alang,
-                      codec=(getattr(s, "codec", "") or "") if adv else "", slangs=slangs if s.subs else "")
+        return Choice(
+            kind="video",
+            height=eff,
+            as_document=s.doc,
+            sponsorblock=s.sb,
+            subs=s.subs,
+            section=section,
+            extra=extra,
+            alang=alang,
+            codec=(getattr(s, "codec", "") or "") if adv else "",
+            slangs=slangs if s.subs else "",
+        )
 
     @staticmethod
     def adapt_choice(choice: Choice, base: str) -> Choice:
@@ -144,8 +206,9 @@ class Pipeline(PlaylistMixin):
         choice = self.adapt_choice(choice, base)
         return self.ctx.downloader.make_key(base, choice), choice
 
-    def new_session(self, user_id: int, url: str, info: MediaInfo | None, choice: Choice | None = None,
-                    music: dict | None = None) -> str:
+    def new_session(
+        self, user_id: int, url: str, info: MediaInfo | None, choice: Choice | None = None, music: dict | None = None
+    ) -> str:
         current = choice.height if choice is not None and choice.kind == "video" else None
         kind = "audio" if choice is not None and choice.kind == "audio" else "video"
         return self.ctx.sessions.put(Session(user_id, url, info, current=current, kind=kind, music=music))
@@ -164,20 +227,32 @@ class Pipeline(PlaylistMixin):
             return False
         if not req.quiet:
             saved = resume and await self.ctx.save_pending(req)
-            await self.ctx.send_error(req.chat_id, "restarting_resume" if saved else "restarting",
-                                      reply_to=req.reply_to)
+            await self.ctx.send_error(
+                req.chat_id, "restarting_resume" if saved else "restarting", reply_to=req.reply_to
+            )
         return True
 
     def quota_guard(self, user: UserCtx):
         return self.quota.guard(user)
 
     @asynccontextmanager
-    async def user_job(self, user, chat_id, reply_to=None, *, check=None, req=None,
-                       quota=True, locked=False, cancel_task=False, show_access=False):
+    async def user_job(
+        self,
+        user,
+        chat_id,
+        reply_to=None,
+        *,
+        check=None,
+        req=None,
+        quota=True,
+        locked=False,
+        cancel_task=False,
+        show_access=False,
+    ):
         """Register work after access and quota checks. Charge quota once delivery succeeds."""
         ctx = self.ctx
         quiet = req is not None and req.quiet
-        async with (nullcontext() if locked else self.quota_guard(user)):
+        async with nullcontext() if locked else self.quota_guard(user):
             if access_lost(ctx, user):
                 if show_access and not quiet:
                     await ctx.send(chat_id, texts.no_access(), None, reply_to)
@@ -214,7 +289,7 @@ class Pipeline(PlaylistMixin):
     @asynccontextmanager
     async def job_slot(self, user, job, ticket=None, *, cancel_task=False):
         """Check access and cancellation again at the front of the queue."""
-        async with (ticket if ticket is not None else self.ctx.scheduler.slot(user.plan.priority)):
+        async with ticket if ticket is not None else self.ctx.scheduler.slot(user.plan.priority):
             if access_lost(self.ctx, user) or job.cancel.is_set():
                 if cancel_task:
                     raise asyncio.CancelledError
@@ -231,8 +306,9 @@ class Pipeline(PlaylistMixin):
     async def _quota_error(self, req: Req) -> None:
         if req.quiet:
             return
-        await self.ctx.send_error(req.chat_id, "quota", reply_to=req.reply_to,
-                                  text=texts.quota_text(req.user.plan.daily_limit))
+        await self.ctx.send_error(
+            req.chat_id, "quota", reply_to=req.reply_to, text=texts.quota_text(req.user.plan.daily_limit)
+        )
 
     async def _log(self, req: Req, key: str, cached: bool, ok: bool, error: str | None = None) -> None:
         try:
@@ -241,8 +317,9 @@ class Pipeline(PlaylistMixin):
             log.warning("log_download failed", exc_info=True)
 
     # ------------------------------------------------------------------ cached delivery
-    async def send_cached(self, chat_id: int, media: list[dict], markup: Any = None,
-                          reply_to: int | None = None, user: Any = None) -> list[int] | None:
+    async def send_cached(
+        self, chat_id: int, media: list[dict], markup: Any = None, reply_to: int | None = None, user: Any = None
+    ) -> list[int] | None:
         """Send cached media entries to a chat. Returns the new message ids, or None if Telegram rejects them
         (stale file_id). With `user`, stops as soon as their access ends (a /revoke mid-send)."""
         client = self.ctx.client
@@ -250,12 +327,17 @@ class Pipeline(PlaylistMixin):
         def still_ok() -> None:
             if user is not None and access_lost(self.ctx, user):
                 raise UserFacingError("cancelled", "access ended")
+
         reply = ReplyParameters(message_id=reply_to) if reply_to else None
         if any(m.get("album") for m in media):
             try:
                 ids, _entries = await self._send_album(
-                    chat_id, [(m["file_id"], m.get("type") or "photo") for m in media], media[0].get("cap", ""), reply_to,
-                    check=still_ok)
+                    chat_id,
+                    [(m["file_id"], m.get("type") or "photo") for m in media],
+                    media[0].get("cap", ""),
+                    reply_to,
+                    check=still_ok,
+                )
             except BLOCKED_ERRORS:
                 raise
             except tg_errors.RPCError:
@@ -268,8 +350,11 @@ class Pipeline(PlaylistMixin):
             mk = markup if i == len(media) else None
             cap = m.get("cap", "")
             try:
-                sent = await with_flood_retry(lambda m=m, mk=mk, cap=cap: client.send_cached_media(
-                    chat_id, m["file_id"], caption=cap, reply_markup=mk, reply_parameters=reply))
+                sent = await with_flood_retry(
+                    lambda m=m, mk=mk, cap=cap: client.send_cached_media(
+                        chat_id, m["file_id"], caption=cap, reply_markup=mk, reply_parameters=reply
+                    )
+                )
                 ids.append(_msg_id(sent))
             except BLOCKED_ERRORS:
                 raise
@@ -285,6 +370,7 @@ class Pipeline(PlaylistMixin):
         if not tags:
             return caption
         from ..tags import format_tags
+
         return (caption + "\n" + texts.esc(format_tags(tags))).strip()[:1024]
 
     async def remember(self, req: Req, key: str, msg_ids: list[int] | None, title: str | None, kind: str) -> None:
@@ -296,13 +382,16 @@ class Pipeline(PlaylistMixin):
             tags = tags_for(req.user.id, req.url) if tags_for else []
             if tags:
                 from ..tags import format_tags
+
                 title = f"{title or ''} {format_tags(tags)}".strip()
             await self.ctx.db.history_add(req.user.id, req.chat_id, msg_ids, req.url, key, title, kind)
             req.remembered = True
         except Exception:  # noqa: BLE001
             log.warning("history_add failed", exc_info=True)
 
-    async def _serve_cached(self, req: Req, key: str, info: MediaInfo | None = None, buttons: bool = True) -> str | None:
+    async def _serve_cached(
+        self, req: Req, key: str, info: MediaInfo | None = None, buttons: bool = True
+    ) -> str | None:
         """Return sent, blocked, or None when a fresh download is needed."""
         media = await self.ctx.db.cache_get(key)
         if not media:
@@ -319,11 +408,19 @@ class Pipeline(PlaylistMixin):
         album = key.startswith("photos:")
         music = media[0].get("lyrics_meta")
         has_lyrics = bool(music) or media[0].get("type") == "audio"
-        markup = kb.delivered_kb(self.new_session(req.user.id, req.url, info, req.choice, music),
-                                   lyrics=has_lyrics, share_url=req.url, **self.features_for(info, media[0].get('features'))) if (buttons or has_lyrics) and not album else None
+        markup = (
+            kb.delivered_kb(
+                self.new_session(req.user.id, req.url, info, req.choice, music),
+                lyrics=has_lyrics,
+                share_url=req.url,
+                **self.features_for(info, media[0].get("features")),
+            )
+            if (buttons or has_lyrics) and not album
+            else None
+        )
         async with self.ctx.track_activity():
             t = time.monotonic()
-            if access_lost(self.ctx, req.user):   # /revoke landed during the cache lookup
+            if access_lost(self.ctx, req.user):  # /revoke landed during the cache lookup
                 return "blocked"
             send_media = [{**m, "cap": self._tagged(req, m["cap"])} if m.get("cap") else m for m in media]
             try:
@@ -333,13 +430,18 @@ class Pipeline(PlaylistMixin):
                     return "blocked"
                 raise
             if not ids:
-                await self.ctx.db.cache_delete_exact(key)   # only this stale entry, never its variants
+                await self.ctx.db.cache_delete_exact(key)  # only this stale entry, never its variants
                 return None
             log.info("timing %s via=cache send=%.1fs", _site(key), time.monotonic() - t)
             await self.consume(req.user, cached=True)
             await self._log(req, key, cached=True, ok=True)
-            await self.remember(req, key, ids, (req.meta or {}).get("caption") or media[0].get("title"),
-                                "photo" if album else req.choice.kind)
+            await self.remember(
+                req,
+                key,
+                ids,
+                (req.meta or {}).get("caption") or media[0].get("title"),
+                "photo" if album else req.choice.kind,
+            )
             return "sent"
 
     @staticmethod
@@ -375,8 +477,7 @@ class Pipeline(PlaylistMixin):
         # private bot: check again after waiting for the quota lock (a /revoke or the grant's end may have landed)
         if access_lost(ctx, req.user):
             if not req.quiet:
-                await ctx.send(req.chat_id, texts.no_access(), None,
-                               req.reply_to)
+                await ctx.send(req.chat_id, texts.no_access(), None, req.reply_to)
             return False
         if req.meta is None and spotify.is_spotify_url(req.url):
             # /cut, extra args, buttons...: yt-dlp would only say "DRM". Match the song on YouTube like a plain link.
@@ -416,11 +517,13 @@ class Pipeline(PlaylistMixin):
                     try:
                         info = await ctx.run_extraction(lambda: ctx.downloader.extract(req.url), EXTRACT_TIMEOUT)
                     except UserFacingError as exc:
-                        if not photos.worth_trying(exc.code, req.url) or is_age_gated(exc):   # age wall: only your own cookies help
+                        if not photos.worth_trying(exc.code, req.url) or is_age_gated(
+                            exc
+                        ):  # age wall: only your own cookies help
                             raise
                         run.mark("extract")
                         ctx.check_extraction_allowed()
-                        key = await self._photo_request(run, exc)   # photo post / album, else re-raises exc
+                        key = await self._photo_request(run, exc)  # photo post / album, else re-raises exc
                         await self._finish_status(run, delete=True)
                         return True
                     run.mark("extract")
@@ -465,8 +568,7 @@ class Pipeline(PlaylistMixin):
                 elif run is not None:
                     await self._fail_status(run, code, self._retry_markup(req, code))
                 else:
-                    await ctx.send_error(req.chat_id, code, reply_to=req.reply_to,
-                                         markup=self._retry_markup(req, code))
+                    await ctx.send_error(req.chat_id, code, reply_to=req.reply_to, markup=self._retry_markup(req, code))
             finally:
                 if run is not None:
                     await run.reporter.stop()
@@ -478,13 +580,14 @@ class Pipeline(PlaylistMixin):
             return False
 
         # ------------------------------------------------------------------ run / status helpers
+
     @staticmethod
     def _check_cancel(job: Job) -> None:
         if job.cancel.is_set():
             raise UserFacingError("cancelled")
 
     def _check_access(self, req: Req) -> None:
-        if access_lost(self.ctx, req.user):   # /revoke or the grant ran out while this job waited
+        if access_lost(self.ctx, req.user):  # /revoke or the grant ran out while this job waited
             raise UserFacingError("cancelled", "access ended")
 
     async def _open_run(self, req: Req, job: Job, buttons: bool = True, text: str = "") -> Run:
@@ -511,9 +614,14 @@ class Pipeline(PlaylistMixin):
 
     async def _fail_status(self, run: Run, code: str, markup: Any = None) -> None:
         await run.reporter.stop()
-        await self.ctx.send_error(run.req.chat_id, code, reply_to=run.req.reply_to, edit_msg_id=run.status_id,
-                                  text=texts.quota_text(run.req.user.plan.daily_limit) if code == "quota" else None,
-                                  markup=markup)
+        await self.ctx.send_error(
+            run.req.chat_id,
+            code,
+            reply_to=run.req.reply_to,
+            edit_msg_id=run.status_id,
+            text=texts.quota_text(run.req.user.plan.daily_limit) if code == "quota" else None,
+            markup=markup,
+        )
 
     # ------------------------------------------------------------------ shared download
     async def _obtain_and_deliver(self, run: Run, url: str, info: MediaInfo, key: str, choice: Choice) -> str:
@@ -539,7 +647,7 @@ class Pipeline(PlaylistMixin):
                 media = await ctx.inflight.run(key, factory, on_join=lambda: self._show_waiting(run))
             except UserFacingError as exc:
                 if not leader and exc.code == "cancelled" and not run.job.cancel.is_set() and attempt == 0:
-                    continue          # the other user cancelled their job: do it ourselves
+                    continue  # the other user cancelled their job: do it ourselves
                 raise
             finally:
                 run.job.on_cancel = None
@@ -550,8 +658,16 @@ class Pipeline(PlaylistMixin):
             if not req.user.plan.allow_any_filetype and _blocked_media(media or []):
                 raise UserFacingError("filetype", "blocked file type in shared result")
             music = media[0].get("lyrics_meta") if media else None
-            markup = kb.delivered_kb(self.new_session(req.user.id, url, info, choice, music),
-                                       lyrics=bool(music), share_url=url, **self.features_for(info)) if run.buttons or music else None
+            markup = (
+                kb.delivered_kb(
+                    self.new_session(req.user.id, url, info, choice, music),
+                    lyrics=bool(music),
+                    share_url=url,
+                    **self.features_for(info),
+                )
+                if run.buttons or music
+                else None
+            )
             ids = await self.send_cached(req.chat_id, media, markup, req.reply_to, user=req.user)
             if ids is None:
                 raise UserFacingError("generic", "shared media could not be sent")
@@ -566,8 +682,7 @@ class Pipeline(PlaylistMixin):
         if task is not None:
             run.job.on_cancel = task.cancel
         if run.status_id:
-            await self.ctx.edit(run.req.chat_id, run.status_id, texts.status_waiting_shared(),
-                                kb.cancel_kb(run.job.id))
+            await self.ctx.edit(run.req.chat_id, run.status_id, texts.status_waiting_shared(), kb.cancel_kb(run.job.id))
 
     async def _download_and_send(self, run: Run, url: str, info: MediaInfo, key: str, choice: Choice) -> list[dict]:
         ctx, req = self.ctx, run.req
@@ -602,16 +717,26 @@ class Pipeline(PlaylistMixin):
                     self._check_cancel(run.job)
                     # Chapters and /cut may re-encode: share WP2's existing CPU gate with the toolbox/STT.
                     from ..media_tools import FFMPEG_SLOT
-                    async with (FFMPEG_SLOT if choice.section else nullcontext()):
+
+                    async with FFMPEG_SLOT if choice.section else nullcontext():
                         self._check_access(req)
                         self._check_cancel(run.job)
                         return await ctx.downloader.download(
-                            url, choice, info=info, max_bytes=plan.max_bytes, max_height=plan.max_height,
-                            extra_opts=req.extra_opts, progress=run.state, cancel=run.job.cancel, job_dir=job_dir)
+                            url,
+                            choice,
+                            info=info,
+                            max_bytes=plan.max_bytes,
+                            max_height=plan.max_height,
+                            extra_opts=req.extra_opts,
+                            progress=run.state,
+                            cancel=run.job.cancel,
+                            job_dir=job_dir,
+                        )
 
             try:
-                result = await ctx.wait_for_worker(download(), DOWNLOAD_TIMEOUT, abandon=run.job.cancel.set,
-                                                   cleanup=cleanup)
+                result = await ctx.wait_for_worker(
+                    download(), DOWNLOAD_TIMEOUT, abandon=run.job.cancel.set, cleanup=cleanup
+                )
             except (asyncio.CancelledError, asyncio.TimeoutError):
                 cleanup_here = False
                 raise
@@ -643,12 +768,18 @@ class Pipeline(PlaylistMixin):
         if self._direct_skip.get(site, 0.0) > time.monotonic():
             return None
         plan = req.user.plan
-        u, fmt, why = await ctx.downloader.direct_url(url, choice, info, max_bytes=plan.max_bytes,
-                                                      max_height=plan.max_height, limit=DIRECT_LIMIT,
-                                                      extra_opts=req.extra_opts)
+        u, fmt, why = await ctx.downloader.direct_url(
+            url,
+            choice,
+            info,
+            max_bytes=plan.max_bytes,
+            max_height=plan.max_height,
+            limit=DIRECT_LIMIT,
+            extra_opts=req.extra_opts,
+        )
         run.mark("select")
         self._check_cancel(run.job)
-        self._check_access(req)   # the grant may have run out during format selection
+        self._check_access(req)  # the grant may have run out during format selection
         if u is None or fmt is None:
             log.info("direct: not used for %s (%s)", _site(key), why)
             return None
@@ -656,25 +787,36 @@ class Pipeline(PlaylistMixin):
         height = int(fmt.get("height") or 0) or None
         duration = fmt.get("duration") or info.duration
         caption = texts.caption(title, texts.meta_line("video", height, duration))
-        markup = kb.delivered_kb(self.new_session(req.user.id, url, info, choice), share_url=url, **self.features_for(info)) if run.buttons else None
+        markup = (
+            kb.delivered_kb(self.new_session(req.user.id, url, info, choice), share_url=url, **self.features_for(info))
+            if run.buttons
+            else None
+        )
         reply = ReplyParameters(message_id=req.reply_to) if req.reply_to else None
         run.state.phase = "uploading"
         try:
-            msg = await asyncio.wait_for(ctx.client.send_video(
-                req.chat_id, u, caption=caption, reply_markup=markup, reply_parameters=reply), DIRECT_TIMEOUT)
+            msg = await asyncio.wait_for(
+                ctx.client.send_video(req.chat_id, u, caption=caption, reply_markup=markup, reply_parameters=reply),
+                DIRECT_TIMEOUT,
+            )
         except BLOCKED_ERRORS:
             raise
         except (tg_errors.RPCError, OSError, TimeoutError, asyncio.TimeoutError, ValueError) as exc:
             self._direct_failed(site)
-            log.info("direct: Telegram could not fetch a %s file (%s), uploading it ourselves; direct send paused",
-                     site, type(exc).__name__)
+            log.info(
+                "direct: Telegram could not fetch a %s file (%s), uploading it ourselves; direct send paused",
+                site,
+                type(exc).__name__,
+            )
             run.mark("direct_failed")
             return None
         ref = media_of(msg) if msg is not None else None
         if ref is None or ref[1] != "video":
             # Telegram took it, but not as a playable video: remove it and send it the normal way
             self._direct_failed(site)
-            log.info("direct: %s arrived as %s, not a video; uploading it ourselves", _site(key), ref[1] if ref else None)
+            log.info(
+                "direct: %s arrived as %s, not a video; uploading it ourselves", _site(key), ref[1] if ref else None
+            )
             if msg is not None:
                 await ctx.delete(req.chat_id, _msg_id(msg))
             run.mark("direct_failed")
@@ -685,8 +827,18 @@ class Pipeline(PlaylistMixin):
         run.mark("direct")
         run.via = "direct"
         run.delivered = [_msg_id(msg)] if _msg_id(msg) else []
-        media = [{"file_id": ref[0], "type": "video", "chat_id": None, "msg_id": None,
-                  "title": title, "cap": caption, "ext": ".mp4", "features": getattr(info, 'feature_flags', {})}]
+        media = [
+            {
+                "file_id": ref[0],
+                "type": "video",
+                "chat_id": None,
+                "msg_id": None,
+                "title": title,
+                "cap": caption,
+                "ext": ".mp4",
+                "features": getattr(info, "feature_flags", {}),
+            }
+        ]
         size = int(fmt.get("filesize") or fmt.get("filesize_approx") or 0) or None
         await ctx.db.cache_put(key, media, title, size)
         return media
@@ -699,8 +851,11 @@ class Pipeline(PlaylistMixin):
                 raise UserFacingError("filetype", f"blocked file type {bad.suffix.lower()}")
         client, chat = ctx.client, req.chat_id
         if req.meta:  # Spotify: the file carries the Spotify title/artist, not the YouTube upload's
-            result = dataclasses.replace(result, title=req.meta.get("title") or result.title,
-                                         performer=req.meta.get("performer") or result.performer)
+            result = dataclasses.replace(
+                result,
+                title=req.meta.get("title") or result.title,
+                performer=req.meta.get("performer") or result.performer,
+            )
         title = (req.meta or {}).get("caption") or result.title or info.title
         meta = texts.meta_line(result.kind, result.height, result.duration, choice.audio_fmt)
         total = len(result.files)
@@ -710,19 +865,39 @@ class Pipeline(PlaylistMixin):
 
         music = None
         if result.kind == "audio" and result.title and result.performer:
-            music = {"title": result.title, "artist": result.performer,
-                     "duration": (req.meta or {}).get("duration") or result.duration,
-                     "album": (req.meta or {}).get("album") or info.raw.get("album")}
-        markup = kb.delivered_kb(self.new_session(req.user.id, url, info, choice, music),
-                                   lyrics=bool(music), share_url=url, **self.features_for(info)) if run.buttons or music else None
-        sent = await send_result(client, chat, result, caption_for=cap, as_document=choice.as_document,
-                                 state=run.state, cancel=run.job.cancel, markup=markup, reply_to=req.reply_to)
+            music = {
+                "title": result.title,
+                "artist": result.performer,
+                "duration": (req.meta or {}).get("duration") or result.duration,
+                "album": (req.meta or {}).get("album") or info.raw.get("album"),
+            }
+        markup = (
+            kb.delivered_kb(
+                self.new_session(req.user.id, url, info, choice, music),
+                lyrics=bool(music),
+                share_url=url,
+                **self.features_for(info),
+            )
+            if run.buttons or music
+            else None
+        )
+        sent = await send_result(
+            client,
+            chat,
+            result,
+            caption_for=cap,
+            as_document=choice.as_document,
+            state=run.state,
+            cancel=run.job.cancel,
+            markup=markup,
+            reply_to=req.reply_to,
+        )
         run.delivered = [d for d in (_msg_id(s.message) for s in sent) if d]
         run.mark("upload")
         media = []
         for i, s in enumerate(sent, 1):
             entry = dict(s.media)
-            entry["features"] = getattr(info, 'feature_flags', {})
+            entry["features"] = getattr(info, "feature_flags", {})
             entry["title"], entry["cap"] = title, cap(i, total)
             entry["ext"] = result.files[i - 1].suffix.lower() if i - 1 < len(result.files) else ""
             if music:
@@ -759,11 +934,13 @@ class Pipeline(PlaylistMixin):
                     self._check_access(req)
                     ctx.check_extraction_allowed()
                     return await self.photo_fetcher.fetch(
-                        req.url, job_dir, max_bytes=plan.max_bytes, cancel=run.job.cancel)
+                        req.url, job_dir, max_bytes=plan.max_bytes, cancel=run.job.cancel
+                    )
 
             try:
-                album = await ctx.wait_for_worker(fetch(), DOWNLOAD_TIMEOUT, abandon=run.job.cancel.set,
-                                                  cleanup=cleanup)
+                album = await ctx.wait_for_worker(
+                    fetch(), DOWNLOAD_TIMEOUT, abandon=run.job.cancel.set, cleanup=cleanup
+                )
             except (asyncio.CancelledError, asyncio.TimeoutError):
                 cleanup_here = False
                 raise
@@ -781,12 +958,14 @@ class Pipeline(PlaylistMixin):
             label = _f("🖼 {n} items", n=n) if n > 1 else (_("🖼 Photo") if album.items[0][1] == "photo" else "")
             cap = self._tagged(req, texts.caption(album.title, label))
             items: list[tuple[Any, str]] = [
-                (p, "document" if req.choice.as_document or (k == "photo" and p.stat().st_size > PHOTO_LIMIT)
-                 else k) for p, k in album.items]
+                (p, "document" if req.choice.as_document or (k == "photo" and p.stat().st_size > PHOTO_LIMIT) else k)
+                for p, k in album.items
+            ]
             action = enums.ChatAction.UPLOAD_DOCUMENT if req.choice.as_document else enums.ChatAction.UPLOAD_PHOTO
             async with chat_action(ctx.client, req.chat_id, action):
-                ids, entries = await self._send_album(req.chat_id, items, cap, req.reply_to,
-                                                      check=lambda: self._check_access(req))
+                ids, entries = await self._send_album(
+                    req.chat_id, items, cap, req.reply_to, check=lambda: self._check_access(req)
+                )
             run.mark("upload")
             if len(ids) != n or len(entries) != n:
                 raise UserFacingError("generic", "album not sent in full")
@@ -812,13 +991,17 @@ class Pipeline(PlaylistMixin):
         if f is None:
             dl = self.ctx.downloader
             f = self._photo_fetcher = photos.PhotoFetcher(
-                getattr(dl, "cookies", None), getattr(dl, "_ffmpeg", "ffmpeg"),
-                use_mirrors=getattr(self.ctx.cfg, "use_mirrors", True), cobalt=getattr(dl, "cobalt", None),
-                job_cap_bytes=int(getattr(self.ctx.cfg, "download_hard_cap_mb", 0) or 0) * 1024 * 1024)
+                getattr(dl, "cookies", None),
+                getattr(dl, "_ffmpeg", "ffmpeg"),
+                use_mirrors=getattr(self.ctx.cfg, "use_mirrors", True),
+                cobalt=getattr(dl, "cobalt", None),
+                job_cap_bytes=int(getattr(self.ctx.cfg, "download_hard_cap_mb", 0) or 0) * 1024 * 1024,
+            )
         return f
 
-    async def _send_album(self, chat_id: int, items: list[tuple[Any, str]], caption: str,
-                          reply_to: int | None, check: Any = None) -> tuple[list[int], list[dict]]:
+    async def _send_album(
+        self, chat_id: int, items: list[tuple[Any, str]], caption: str, reply_to: int | None, check: Any = None
+    ) -> tuple[list[int], list[dict]]:
         """Send photos/videos as Telegram albums of up to 10 (caption on the first item), anything else on its
         own. `items` are (local path or file_id, kind). Returns (message ids, cache entries) in order."""
         client = self.ctx.client
@@ -832,17 +1015,26 @@ class Pipeline(PlaylistMixin):
             if ref is None:
                 return
             ids.append(_msg_id(msg))
-            entries.append({"file_id": ref[0], "type": ref[1], "chat_id": None, "msg_id": None, "album": True,
-                            "cap": caption if not entries else "",
-                            "ext": src.suffix.lower() if isinstance(src, Path) else ""})
+            entries.append(
+                {
+                    "file_id": ref[0],
+                    "type": ref[1],
+                    "chat_id": None,
+                    "msg_id": None,
+                    "album": True,
+                    "cap": caption if not entries else "",
+                    "ext": src.suffix.lower() if isinstance(src, Path) else "",
+                }
+            )
 
         async def single(src: Any, kind: str) -> None:
             nonlocal cap
             if check:
-                check()   # access may end between the parts of a long album
+                check()  # access may end between the parts of a long album
             c, cap = cap, ""
-            send = {"photo": client.send_photo, "video": client.send_video,
-                    "animation": client.send_animation}.get(kind, client.send_document)
+            send = {"photo": client.send_photo, "video": client.send_video, "animation": client.send_animation}.get(
+                kind, client.send_document
+            )
             arg = str(src) if isinstance(src, Path) else src
             try:
                 msg = await with_flood_retry(lambda: send(chat_id, arg, caption=c, reply_parameters=reply))
@@ -852,8 +1044,9 @@ class Pipeline(PlaylistMixin):
                 if kind == "document" or not isinstance(src, Path):
                     raise
                 log.info("photos: an item was rejected as %s, sending it as a file", kind)
-                msg = await with_flood_retry(lambda: client.send_document(chat_id, arg, caption=c,
-                                                                          reply_parameters=reply))
+                msg = await with_flood_retry(
+                    lambda: client.send_document(chat_id, arg, caption=c, reply_parameters=reply)
+                )
             entry(msg, src)
 
         async def flush(chunk: list[tuple[Any, str]]) -> None:
@@ -866,11 +1059,16 @@ class Pipeline(PlaylistMixin):
                 await single(*chunk[0])
                 return
             c, cap = cap, ""
-            media = [(InputMediaPhoto if k == "photo" else InputMediaVideo)(
-                str(s) if isinstance(s, Path) else s, caption=c if j == 0 else "") for j, (s, k) in enumerate(chunk)]
+            media = [
+                (InputMediaPhoto if k == "photo" else InputMediaVideo)(
+                    str(s) if isinstance(s, Path) else s, caption=c if j == 0 else ""
+                )
+                for j, (s, k) in enumerate(chunk)
+            ]
             try:
-                msgs = await with_flood_retry(lambda media=media: client.send_media_group(
-                    chat_id, media, reply_parameters=reply))
+                msgs = await with_flood_retry(
+                    lambda media=media: client.send_media_group(chat_id, media, reply_parameters=reply)
+                )
             except BLOCKED_ERRORS:
                 raise
             except tg_errors.RPCError:
@@ -908,7 +1106,8 @@ class Pipeline(PlaylistMixin):
             if coll.kind != "track":
                 info = self.spotify_info(req.url, coll)
                 await self.show_playlist_card(
-                    dataclasses.replace(req, choice=self.make_choice(req.user, kind="audio"), info=info), info)
+                    dataclasses.replace(req, choice=self.make_choice(req.user, kind="audio"), info=info), info
+                )
                 return None
             track = coll.tracks[0]
             yt = await self.spotify_match(track)
@@ -923,12 +1122,16 @@ class Pipeline(PlaylistMixin):
             return None
         if not yt:
             if not req.quiet:
-                await ctx.send_error(req.chat_id, "not_found", reply_to=req.reply_to,
-                                     text=_f("🔍 I couldn't find a reliable match for <b>{track}</b>.",
-                                             track=texts.esc(track.label)))
+                await ctx.send_error(
+                    req.chat_id,
+                    "not_found",
+                    reply_to=req.reply_to,
+                    text=_f("🔍 I couldn't find a reliable match for <b>{track}</b>.", track=texts.esc(track.label)),
+                )
             return None
-        choice = dataclasses.replace(self.spotify_choice(req.user, track), section=req.choice.section,
-                                     extra=req.choice.extra)
+        choice = dataclasses.replace(
+            self.spotify_choice(req.user, track), section=req.choice.section, extra=req.choice.extra
+        )
         return dataclasses.replace(req, url=yt, choice=choice, info=None, meta=spotify_meta(track))
 
     # ------------------------------------------------------------------ spotify
@@ -938,7 +1141,11 @@ class Pipeline(PlaylistMixin):
 
     async def spotify_match(self, track: spotify.Track) -> str | None:
         """YouTube URL for a Spotify track (remembered in the DB, so repeat requests skip the search)."""
-        key = (f"spmatch:{track.id}" if track.src == "spotify" else f"musicmatch:{track.src}:{track.id}") if track.id else ""
+        key = (
+            (f"spmatch:{track.id}" if track.src == "spotify" else f"musicmatch:{track.src}:{track.id}")
+            if track.id
+            else ""
+        )
         if key:
             hit = await self.ctx.db.alias_get(key)
             if not hit and track.src == "apple":  # pre-provider cache namespace (Apple ids carry apple:)
@@ -954,6 +1161,20 @@ class Pipeline(PlaylistMixin):
     def spotify_info(url: str, coll: spotify.Collection) -> MediaInfo:
         """A playlist-shaped MediaInfo for a Spotify album/playlist (entries carry the Track, matched lazily)."""
         entries = [{"title": t.label, "spotify": t} for t in coll.tracks]
-        return MediaInfo(url=url, webpage_url=url, extractor=SPOTIFY_EXTRACTOR, id=f"{coll.kind}-{coll.id}",
-                         title=coll.title, uploader=None, duration=None, thumbnail=coll.cover, is_live=False,
-                         is_playlist=True, entries=entries, heights=[], has_video=False, size_estimates={}, raw={})
+        return MediaInfo(
+            url=url,
+            webpage_url=url,
+            extractor=SPOTIFY_EXTRACTOR,
+            id=f"{coll.kind}-{coll.id}",
+            title=coll.title,
+            uploader=None,
+            duration=None,
+            thumbnail=coll.cover,
+            is_live=False,
+            is_playlist=True,
+            entries=entries,
+            heights=[],
+            has_video=False,
+            size_estimates={},
+            raw={},
+        )

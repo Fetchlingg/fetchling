@@ -12,8 +12,10 @@ from typing import Any
 
 INFO_MAX_AGE = 600  # seconds an extracted info dict may be re-used by download()
 THUMB_MAX_PX = 320
-THUMB_DEMUXERS = ("image2,jpeg_pipe,png_pipe,webp_pipe,gif,gif_pipe,bmp_pipe,tiff_pipe,"
-                  "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,flv,mpegts")
+THUMB_DEMUXERS = (
+    "image2,jpeg_pipe,png_pipe,webp_pipe,gif,gif_pipe,bmp_pipe,tiff_pipe,"
+    "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,flv,mpegts"
+)
 THUMB_MAX_BYTES = 200 * 1024
 AUDIO_FORMATS = ("m4a", "mp3", "opus", "flac")
 AUDIO_EXTS = {".m4a", ".mp3", ".opus", ".flac", ".ogg", ".aac", ".wav", ".mka", ".weba", ".wma", ".oga"}
@@ -98,18 +100,18 @@ _TOKEN_RE = re.compile(
 
 @dataclass(frozen=True)
 class Choice:
-    kind: str                    # "video" | "audio"
-    height: int = 0              # video only; 0 = best available (subject to caps)
-    audio_fmt: str = "m4a"       # audio only: m4a | mp3 | opus | flac
+    kind: str  # "video" | "audio"
+    height: int = 0  # video only; 0 = best available (subject to caps)
+    audio_fmt: str = "m4a"  # audio only: m4a | mp3 | opus | flac
     as_document: bool = False
-    sponsorblock: bool = False   # YouTube only, ignored elsewhere
-    subs: bool = False           # embed subtitles (en + original) into mp4
-    section: str = ""            # "" or "START-END" seconds (0.1 s precision)
-    extra: str = ""              # sha1[:10] of normalized extra user args
-    alang: str = ""              # audio language (dubbed track), "" = the original
-    codec: str = ""              # video only: "" | avc | av1 | vp9 (a preference, falls back)
-    mkv: bool = False            # video only: every audio language + subtitles in one MKV
-    slangs: str = ""             # subtitle languages, "en+nl" ("" = English + the original)
+    sponsorblock: bool = False  # YouTube only, ignored elsewhere
+    subs: bool = False  # embed subtitles (en + original) into mp4
+    section: str = ""  # "" or "START-END" seconds (0.1 s precision)
+    extra: str = ""  # sha1[:10] of normalized extra user args
+    alang: str = ""  # audio language (dubbed track), "" = the original
+    codec: str = ""  # video only: "" | avc | av1 | vp9 (a preference, falls back)
+    mkv: bool = False  # video only: every audio language + subtitles in one MKV
+    slangs: str = ""  # subtitle languages, "en+nl" ("" = English + the original)
 
     def __post_init__(self):
         if self.kind not in ("video", "audio"):
@@ -183,8 +185,14 @@ class Choice:
             a, _, b = m.group("T").partition("-")
             section = f"{int(a, 36) / 10}-{int(b, 36) / 10 if b else ''}"
         kw: dict[str, Any] = dict(
-            as_document="d" in flags, sponsorblock="sb" in flags, subs="s" in flags, mkv="k" in flags,
-            section=section, extra=m.group("x") or "", alang=m.group("al") or "", codec=m.group("c") or "",
+            as_document="d" in flags,
+            sponsorblock="sb" in flags,
+            subs="s" in flags,
+            mkv="k" in flags,
+            section=section,
+            extra=m.group("x") or "",
+            alang=m.group("al") or "",
+            codec=m.group("c") or "",
             slangs=m.group("sl") or "",
         )
         if m.group("h") is not None:
@@ -225,8 +233,8 @@ class MediaInfo:
     def feature_flags(self) -> dict:
         from ..chapters import chapters
         from ..transcripts import languages
-        return {'chapters': bool(chapters(self.raw, self.duration)),
-                'transcript': bool(languages(self.raw))}
+
+        return {"chapters": bool(chapters(self.raw, self.duration)), "transcript": bool(languages(self.raw))}
 
 
 @dataclass

@@ -36,8 +36,7 @@ class StatsMixin:
         async def fn(conn: aiosqlite.Connection) -> None:
             await _run(
                 conn,
-                "INSERT INTO downloads (user_id, url, key, cached, ok, error, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO downloads (user_id, url, key, cached, ok, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (user_id, url, key, 1 if cached else 0, 1 if ok else 0, error, now),
             )
 
@@ -56,13 +55,9 @@ class StatsMixin:
                 return int(row["n"]) if row else 0
 
             users_total = await count("SELECT COUNT(*) AS n FROM users")
-            users_granted = await count(
-                "SELECT COUNT(*) AS n FROM users WHERE access_until > ?", (now,)
-            )
+            users_granted = await count("SELECT COUNT(*) AS n FROM users WHERE access_until > ?", (now,))
             users_today = await count("SELECT COUNT(*) AS n FROM users WHERE day = ?", (today,))
-            downloads_today = await count(
-                "SELECT COUNT(*) AS n FROM downloads WHERE created_at >= ?", (day_start,)
-            )
+            downloads_today = await count("SELECT COUNT(*) AS n FROM downloads WHERE created_at >= ?", (day_start,))
             downloads_total = await count("SELECT COUNT(*) AS n FROM downloads")
             cache_hits_today = await count(
                 "SELECT COUNT(*) AS n FROM downloads WHERE cached = 1 AND created_at >= ?", (day_start,)

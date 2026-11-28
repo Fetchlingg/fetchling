@@ -24,9 +24,11 @@ log = logging.getLogger("bot.tg.pipeline")
 SPOTIFY_EXTRACTOR = "Spotify"
 SPOTIFY_PREFETCH = 3
 
+
 @dataclass
 class RetryFailed:
     """The tracks a playlist run skipped, kept behind the "Retry" button of its summary."""
+
     choice: Choice
     indices: list[int]
 
@@ -34,6 +36,7 @@ class RetryFailed:
 @dataclass
 class PlaylistPick:
     """Track-picker state of one playlist card."""
+
     selected: set[int] = field(default_factory=set)
     page: int = 0
 
@@ -44,7 +47,7 @@ def is_audio_only(info: MediaInfo) -> bool:
 
 
 RATE_LIMIT_CODES = frozenset({"bot_check", "rate_limited"})
-BACKOFF_STEPS = (45.0, 120.0, 300.0)       # seconds to wait after the 1st / 2nd / 3rd "slow down" from a site
+BACKOFF_STEPS = (45.0, 120.0, 300.0)  # seconds to wait after the 1st / 2nd / 3rd "slow down" from a site
 PACED_YTDLP_OPTS = {"sleep_interval_requests": 0.75}
 
 
@@ -54,7 +57,7 @@ class PlaylistMixin:
         return self.ctx.cfg.playlist_max_items
 
     async def show_playlist_card(self, req: Req, info: MediaInfo) -> None:
-        """"Playlist detected" card: all as video / all as audio / pick tracks (+ follow for new uploads)."""
+        """ "Playlist detected" card: all as video / all as audio / pick tracks (+ follow for new uploads)."""
         plan = req.user.plan
         if not plan.playlists:
             await self.ctx.send(req.chat_id, texts.no_access(), None, req.reply_to)
@@ -64,9 +67,12 @@ class PlaylistMixin:
         sid = self.ctx.sessions.put(Session(req.user.id, req.url, info, extra=PlaylistPick()))
         note = _f("Up to {limit} items per playlist.", limit=limit) if count > limit > 0 else ""
         audio_only = is_audio_only(info)
-        await self.ctx.send(req.chat_id, texts.playlist_card(info.title, count, note, audio_only),
-                            kb.playlist_kb(sid, count, limit, audio_only=audio_only,
-                                           can_follow=self.ctx.cfg.subs_enabled), req.reply_to)
+        await self.ctx.send(
+            req.chat_id,
+            texts.playlist_card(info.title, count, note, audio_only),
+            kb.playlist_kb(sid, count, limit, audio_only=audio_only, can_follow=self.ctx.cfg.subs_enabled),
+            req.reply_to,
+        )
 
     @quota_serialized
     async def run_playlist(self, req: Req, info: MediaInfo, indices: list[int] | None = None) -> None:
@@ -109,13 +115,15 @@ class PlaylistMixin:
             prefetch: dict[int, asyncio.Task] = {}
             try:
                 first_title = (items[0].get("title") or info.title) if items else info.title
-                run = await self._open_run(req, job, buttons=False, text=texts.playlist_header(1, len(items), first_title))
+                run = await self._open_run(
+                    req, job, buttons=False, text=texts.playlist_header(1, len(items), first_title)
+                )
                 run.reporter.start()
                 for idx, entry in enumerate(items, 1):
-                    if job.cancel.is_set() or ctx.draining:   # a restart is pending: stop after the current item
+                    if job.cancel.is_set() or ctx.draining:  # a restart is pending: stop after the current item
                         interrupted = ctx.draining
                         break
-                    if access_lost(ctx, req.user):   # /revoke or the grant ran out mid-playlist
+                    if access_lost(ctx, req.user):  # /revoke or the grant ran out mid-playlist
                         break
                     if await self.quota_blocked(req.user, cached=False):
                         quota_hit = True
@@ -162,11 +170,20 @@ class PlaylistMixin:
                             break
                 await self._finish_status(run, delete=True)
                 if interrupted or not job.cancel.is_set() or sent or failed:
-                    summary = texts.playlist_summary(sent, failed, quota_hit, info.title, rate_stop,
-                                                     interrupted=interrupted, failed_titles=failed_titles)
+                    summary = texts.playlist_summary(
+                        sent,
+                        failed,
+                        quota_hit,
+                        info.title,
+                        rate_stop,
+                        interrupted=interrupted,
+                        failed_titles=failed_titles,
+                    )
                     again = None
                     if failed_at and not (interrupted or rate_stop or quota_hit):
-                        sid = ctx.sessions.put(Session(req.user.id, req.url, info, extra=RetryFailed(req.choice, failed_at)))
+                        sid = ctx.sessions.put(
+                            Session(req.user.id, req.url, info, extra=RetryFailed(req.choice, failed_at))
+                        )
                         again = kb.retry_failed_kb(sid, len(failed_at))
                     await ctx.send(req.chat_id, summary, again, req.reply_to)
             except asyncio.CancelledError:
@@ -215,8 +232,13 @@ class PlaylistMixin:
                 log.info("spotify match failed: %s", type(exc).__name__)
                 url = None
             if not url:
-                await self._log(Req(req.user, req.chat_id, track.url or track.label, req.choice), "", cached=False,
-                                ok=False, error="no_match")
+                await self._log(
+                    Req(req.user, req.chat_id, track.url or track.label, req.choice),
+                    "",
+                    cached=False,
+                    ok=False,
+                    error="no_match",
+                )
                 return "failed", False
             choice = self.spotify_choice(req.user, track) if req.choice.kind == "audio" else req.choice
             meta = spotify_meta(track)
@@ -263,4 +285,3 @@ class PlaylistMixin:
             if code in RATE_LIMIT_CODES:
                 return "rate_limited", True
             return "failed", True
-

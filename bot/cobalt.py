@@ -3,6 +3,7 @@
 API answers are untrusted: validate every URL, fetch files here (never via yt-dlp
 or Telegram), bound reads/time, and never forward API credentials to media URLs.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -25,8 +26,16 @@ MEDIA_TIMEOUT = 90
 MAX_ITEMS = 40
 CDNS = {
     "instagram": ("cdninstagram.com", "fbcdn.net"),
-    "tiktok": ("tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "byteoversea.com",
-               "ibytedtos.com", "ibyteimg.com", "muscdn.com", "musical.ly"),
+    "tiktok": (
+        "tiktokcdn.com",
+        "tiktokcdn-us.com",
+        "tiktokcdn-eu.com",
+        "byteoversea.com",
+        "ibytedtos.com",
+        "ibyteimg.com",
+        "muscdn.com",
+        "musical.ly",
+    ),
     "x": ("twimg.com",),
 }
 
@@ -58,8 +67,11 @@ def validate_api_url(url: str) -> str:
 
 def site_for(url: str) -> str | None:
     host = (urlsplit(url).hostname or "").lower()
-    for site, roots in (("instagram", ("instagram.com",)), ("tiktok", ("tiktok.com",)),
-                        ("x", ("x.com", "twitter.com"))):
+    for site, roots in (
+        ("instagram", ("instagram.com",)),
+        ("tiktok", ("tiktok.com",)),
+        ("x", ("x.com", "twitter.com")),
+    ):
         if any(host == r or host.endswith("." + r) for r in roots):
             return site
     return None
@@ -68,8 +80,8 @@ def site_for(url: str) -> str | None:
 def error_code(code: str) -> str:
     """Cobalt machine codes -> existing translated bot errors; never expose context."""
     code = str(code).lower()
-    if '.auth.' in code or code.startswith('auth.'):
-        return 'bot_check'
+    if ".auth." in code or code.startswith("auth."):
+        return "bot_check"
     if any(s in code for s in ("private", "login", "age", "restricted", "sensitive", "content.paid")):
         return "login_required"
     if any(s in code for s in ("rate", "limit.exceeded")):
@@ -80,10 +92,10 @@ def error_code(code: str) -> str:
         return "geo"
     if "timeout" in code or "timed_out" in code:
         return "timeout"
-    if 'content.video.live' in code:
-        return 'live'
-    if 'drm' in code:
-        return 'drm'
+    if "content.video.live" in code:
+        return "live"
+    if "drm" in code:
+        return "drm"
     if any(s in code for s in ("not_found", "notfound", "unavailable", "no_media", "deleted")):
         return "not_found"
     if any(s in code for s in ("unsupported", "not_supported", "disabled", "link.invalid")):
@@ -93,24 +105,24 @@ def error_code(code: str) -> str:
 
 def media_extension(path: Path, kind: str) -> str:
     """Reject manifests/text before local ffmpeg can inspect any downloaded file."""
-    with path.open('rb') as stream:
+    with path.open("rb") as stream:
         head = stream.read(32)
-    if kind == 'audio' and (head.startswith(b'ID3') or (len(head) > 1 and head[0] == 255 and head[1] & 224 == 224)):
-        return 'mp3'
-    if kind == 'photo':
-        if head.startswith(b'\xff\xd8\xff'):
-            return 'jpg'
-        if head.startswith(b'\x89PNG\r\n\x1a\n'):
-            return 'png'
-        if head.startswith(b'RIFF') and head[8:12] == b'WEBP':
-            return 'webp'
-        if head[4:8] == b'ftyp' and head[8:12] in (b'avif', b'avis', b'heic', b'heix', b'mif1'):
-            return 'avif' if head[8:12] in (b'avif', b'avis') else 'heic'
-    if kind == 'gif' and head[:6] in (b'GIF87a', b'GIF89a'):
-        return 'gif'
-    if kind in ('video', 'gif') and head[4:8] == b'ftyp':
-        return 'mp4'
-    raise UserFacingError('unsupported', 'cobalt file is not supported media')
+    if kind == "audio" and (head.startswith(b"ID3") or (len(head) > 1 and head[0] == 255 and head[1] & 224 == 224)):
+        return "mp3"
+    if kind == "photo":
+        if head.startswith(b"\xff\xd8\xff"):
+            return "jpg"
+        if head.startswith(b"\x89PNG\r\n\x1a\n"):
+            return "png"
+        if head.startswith(b"RIFF") and head[8:12] == b"WEBP":
+            return "webp"
+        if head[4:8] == b"ftyp" and head[8:12] in (b"avif", b"avis", b"heic", b"heix", b"mif1"):
+            return "avif" if head[8:12] in (b"avif", b"avis") else "heic"
+    if kind == "gif" and head[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    if kind in ("video", "gif") and head[4:8] == b"ftyp":
+        return "mp4"
+    raise UserFacingError("unsupported", "cobalt file is not supported media")
 
 
 class Client:
@@ -163,9 +175,15 @@ class Client:
         self.check_url(self.api_url, api_only=True)
         height = min(1080, max(144, height or 1080))
         quality = max(q for q in (144, 240, 360, 480, 720, 1080) if q <= height)
-        payload = {"url": url, "downloadMode": "audio" if mode == "audio" else "auto",
-                   "audioFormat": "mp3", "videoQuality": str(quality), "alwaysProxy": True,
-                   "localProcessing": "disabled", "convertGif": False}
+        payload = {
+            "url": url,
+            "downloadMode": "audio" if mode == "audio" else "auto",
+            "audioFormat": "mp3",
+            "videoQuality": str(quality),
+            "alwaysProxy": True,
+            "localProcessing": "disabled",
+            "convertGif": False,
+        }
         headers = {"Accept": "application/json", "Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = "Api-Key " + self.api_key
@@ -220,18 +238,38 @@ class Client:
             checked.append({"url": media, "type": item["type"]})
         # Match normal extractor cache ids whenever a canonical id is available.
         import re
-        pattern = {"instagram": r"/(?:p|reels?|tv)/([\w-]{5,40})", "tiktok": r"/(?:video|photo)/(\d{8,25})",
-                   "x": r"/status/(\d+)"}[site]
+
+        pattern = {
+            "instagram": r"/(?:p|reels?|tv)/([\w-]{5,40})",
+            "tiktok": r"/(?:video|photo)/(\d{8,25})",
+            "x": r"/status/(\d+)",
+        }[site]
         match = re.search(pattern, urlsplit(url).path)
         vid = match[1] if match else hashlib.sha1(url.encode()).hexdigest()[:16]
         ext = "mp3" if mode == "audio" else "mp4"
-        return {"id": vid, "title": f"{site.title()} {vid}", "webpage_url": url, "original_url": url,
-                "extractor": site, "extractor_key": {"instagram": "Instagram", "tiktok": "TikTok", "x": "Twitter"}[site],
-                "_mirror": "cobalt", "_cobalt_items": checked, "_cobalt_mode": mode,
-                "_cobalt_picker": status == "picker" and not (mode == "audio" and data.get("audio")),
-                "ext": ext, "url": checked[0]["url"],
-                "formats": [{"format_id": "cobalt", "url": checked[0]["url"], "ext": ext,
-                             "vcodec": "none" if mode == "audio" else "h264", "acodec": "mp3" if mode == "audio" else "aac"}]}
+        return {
+            "id": vid,
+            "title": f"{site.title()} {vid}",
+            "webpage_url": url,
+            "original_url": url,
+            "extractor": site,
+            "extractor_key": {"instagram": "Instagram", "tiktok": "TikTok", "x": "Twitter"}[site],
+            "_mirror": "cobalt",
+            "_cobalt_items": checked,
+            "_cobalt_mode": mode,
+            "_cobalt_picker": status == "picker" and not (mode == "audio" and data.get("audio")),
+            "ext": ext,
+            "url": checked[0]["url"],
+            "formats": [
+                {
+                    "format_id": "cobalt",
+                    "url": checked[0]["url"],
+                    "ext": ext,
+                    "vcodec": "none" if mode == "audio" else "h264",
+                    "acodec": "mp3" if mode == "audio" else "aac",
+                }
+            ],
+        }
 
     def download(self, url: str, dest: Path, *, site: str, max_bytes: int, cancel=None) -> Path:
         cap = min(max_bytes or MEDIA_CAP, MEDIA_CAP)
@@ -251,7 +289,9 @@ class Client:
                         self.check_url(url, site)
                         continue
                     if res.status != 200:
-                        raise UserFacingError("rate_limited" if res.status == 429 else "bot_check", "cobalt media HTTP failure")
+                        raise UserFacingError(
+                            "rate_limited" if res.status == 429 else "bot_check", "cobalt media HTTP failure"
+                        )
                     length = res.headers.get("Content-Length")
                     try:
                         size = int(length) if length is not None else None
@@ -279,7 +319,9 @@ class Client:
                                 raise UserFacingError("too_large", "cobalt media exceeds cap")
                             out.write(chunk)
                     if not total or (size is not None and total != size):
-                        raise UserFacingError("not_found", f"cobalt empty/truncated file ({total}/{length or 'unknown'} bytes)")
+                        raise UserFacingError(
+                            "not_found", f"cobalt empty/truncated file ({total}/{length or 'unknown'} bytes)"
+                        )
                     return dest
             raise UserFacingError("unsupported", "cobalt too many redirects")
         except BaseException as exc:

@@ -20,8 +20,8 @@ from .i18n import _, set_lang
 
 log = logging.getLogger(__name__)
 
-MEMBER_TTL = 600.0      # a "yes, member" answer is trusted for 10 minutes
-NOT_MEMBER_TTL = 30.0   # a "no" is checked again soon (they may have just joined)
+MEMBER_TTL = 600.0  # a "yes, member" answer is trusted for 10 minutes
+NOT_MEMBER_TTL = 30.0  # a "no" is checked again soon (they may have just joined)
 
 
 class JoinCheck:
@@ -56,7 +56,7 @@ class JoinCheck:
             name = type(exc).__name__
             if name in ("UserNotParticipant",):
                 ok = False
-            else:   # the bot can't check (not an admin there, channel gone): never lock everyone out
+            else:  # the bot can't check (not an admin there, channel gone): never lock everyone out
                 log.warning("join check unavailable (%s); letting people through", name)
                 ok = True
         if len(self._cache) > 5000:
@@ -117,11 +117,12 @@ def register_join_and_groups(app: Client, ctx: Any, flow: Any) -> None:
     @app.on_message(filters.group & filters.text & allowed_group)
     async def _group_text(_c: Client, m: Message) -> None:
         from .util import extract_urls
+
         if m.from_user is None or m.from_user.is_bot or not extract_urls(m.text or ""):
             return
         user = await ctx.gate(m.from_user)
         if user is None or access_lost(ctx, user):
-            return   # not granted: ignored, nothing stored
+            return  # not granted: ignored, nothing stored
         if not await check.is_member(user.id):
             return
         ctx.spawn(flow.handle_text_urls(user, m.chat.id, m.text or "", m.id), "group-urls")

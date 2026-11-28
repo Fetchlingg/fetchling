@@ -10,7 +10,7 @@ import logging
 import re
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Awaitable, Callable, TypeVar
-from urllib.parse import parse_qsl, unquote_plus, urlencode, urlsplit, urlunsplit
+from urllib.parse import unquote_plus, urlsplit, urlunsplit
 
 from pyrogram import errors as tg_errors
 
@@ -24,14 +24,33 @@ _URL_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"'`]+", re.IGNORECASE)
 _TRACKING_PARAMS = frozenset({"si", "feature", "igshid", "igsh", "fbclid", "gclid", "pp", "ref_src", "s_cid"})
 # Tracking parameters are only removed on these sites, where they are known to change nothing. Any other
 # link is kept as sent: its query may be signed, or pick the content.
-_TRACKING_HOSTS = ("youtube.com", "youtu.be", "spotify.com", "instagram.com", "tiktok.com", "x.com",
-                   "twitter.com", "facebook.com", "fb.watch", "reddit.com", "soundcloud.com", "threads.net",
-                   "threads.com", "pinterest.com", "pin.it", "vimeo.com", "twitch.tv", "bsky.app")
+_TRACKING_HOSTS = (
+    "youtube.com",
+    "youtu.be",
+    "spotify.com",
+    "instagram.com",
+    "tiktok.com",
+    "x.com",
+    "twitter.com",
+    "facebook.com",
+    "fb.watch",
+    "reddit.com",
+    "soundcloud.com",
+    "threads.net",
+    "threads.com",
+    "pinterest.com",
+    "pin.it",
+    "vimeo.com",
+    "twitch.tv",
+    "bsky.app",
+)
 
 
 def _tracking_host(host: str) -> bool:
     h = host.lower()
     return any(h == d or h.endswith("." + d) for d in _TRACKING_HOSTS)
+
+
 MAX_URLS_PER_MESSAGE = 5
 
 
@@ -61,10 +80,27 @@ def strip_urls(text: str) -> str:
 # "Embed fixer" mirrors people share instead of the real site (fixupx.com/user/status/1 -> x.com/user/status/1).
 # Same path, different host: rewrite them so the real site's extractor (and cache) is used.
 _FIXER_HOSTS = {
-    "x.com": ("fixupx.com", "fxtwitter.com", "vxtwitter.com", "fixvx.com", "twittpr.com", "xcancel.com",
-              "nitter.net", "nitter.poast.org", "stupidpenisx.com"),
-    "www.instagram.com": ("ddinstagram.com", "kkinstagram.com", "instagramez.com", "uuinstagram.com",
-                          "d.ddinstagram.com", "vxinstagram.com", "eeinstagram.com", "instagramfix.com"),
+    "x.com": (
+        "fixupx.com",
+        "fxtwitter.com",
+        "vxtwitter.com",
+        "fixvx.com",
+        "twittpr.com",
+        "xcancel.com",
+        "nitter.net",
+        "nitter.poast.org",
+        "stupidpenisx.com",
+    ),
+    "www.instagram.com": (
+        "ddinstagram.com",
+        "kkinstagram.com",
+        "instagramez.com",
+        "uuinstagram.com",
+        "d.ddinstagram.com",
+        "vxinstagram.com",
+        "eeinstagram.com",
+        "instagramfix.com",
+    ),
     "www.tiktok.com": ("vxtiktok.com", "tnktok.com", "tiktxk.com", "tfxktok.com"),
     "www.reddit.com": ("rxddit.com", "vxreddit.com"),
     "bsky.app": ("fxbsky.app", "bskx.app", "vxbsky.app"),
@@ -91,15 +127,17 @@ def normalize_url(url: str) -> str:
         parts = urlsplit(url)
     except ValueError:
         return url
+
     # Keep every other parameter byte for byte (signed links break if they are decoded and re-encoded).
     def tracking(pair: str) -> bool:
         k = unquote_plus(pair.split("=", 1)[0]).lower()
         return k.startswith("utm_") or k in _TRACKING_PARAMS
+
     host = unfix_host(parts.hostname or "")
-    if _tracking_host(host):   # only where these are known to be tracking
+    if _tracking_host(host):  # only where these are known to be tracking
         query = "&".join(p for p in parts.query.split("&") if p and not tracking(p))
     else:
-        query = parts.query   # kept byte for byte: it may be signed
+        query = parts.query  # kept byte for byte: it may be signed
     netloc = parts.netloc
     if parts.hostname:
         userinfo, at, hostport = netloc.rpartition("@")
@@ -157,6 +195,7 @@ def parse_cut(args: str) -> tuple[str, str]:
 
 
 # --------------------------------------------------------------------------- formatting
+
 
 def esc(text: Any) -> str:
     return html.escape(str(text if text is not None else ""), quote=False)
@@ -232,8 +271,6 @@ async def with_flood_retry(call: Callable[[], Awaitable[T]], *, retries: int = 1
             log.warning("FloodWait %ss, retrying", wait)
             await asyncio.sleep(wait + 1)
     raise RuntimeError("unreachable")  # pragma: no cover
-
-
 
 
 # --------------------------------------------------------------------------- chat action ("sending a video…")

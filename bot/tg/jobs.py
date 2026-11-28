@@ -28,6 +28,7 @@ PRIORITY_NONE = 2
 
 # --------------------------------------------------------------------------- Scheduler
 
+
 class Ticket:
     """A place in the Scheduler queue. Use as `async with scheduler.slot(prio) as ticket:`."""
 
@@ -71,7 +72,6 @@ class Scheduler:
 
     def slot(self, priority: int) -> Ticket:
         return Ticket(self, priority, next(self._seq))
-
 
     def position_of(self, ticket: Ticket) -> int:
         if ticket.acquired or ticket.cancelled or ticket._fut is None:
@@ -117,18 +117,23 @@ class Scheduler:
 
 # --------------------------------------------------------------------------- Inflight
 
+
 class Inflight:
     """Dedupe identical work: concurrent callers with the same key share one execution."""
 
     def __init__(self) -> None:
         self._tasks: dict[str, asyncio.Future[Any]] = {}
 
-
     def __len__(self) -> int:
         return len(self._tasks)
 
-    async def run(self, key: str, coro_factory: Callable[[], Awaitable[T]], *,
-                  on_join: Callable[[], Awaitable[None]] | None = None) -> T:
+    async def run(
+        self,
+        key: str,
+        coro_factory: Callable[[], Awaitable[T]],
+        *,
+        on_join: Callable[[], Awaitable[None]] | None = None,
+    ) -> T:
         fut = self._tasks.get(key)
         if fut is None:
             fut = asyncio.ensure_future(coro_factory())
@@ -148,6 +153,7 @@ class Inflight:
 
 # --------------------------------------------------------------------------- UserJobs
 
+
 @dataclass
 class Job:
     id: str
@@ -156,9 +162,9 @@ class Job:
     cancel: threading.Event = field(default_factory=threading.Event)
     created: float = field(default_factory=time.monotonic)
     on_cancel: Callable[[], None] | None = None
-    lang: str = "en"          # the user's language, for messages sent outside their update (restart notice)
-    quiet: bool = False       # background delivery (subscriptions): never message the user about it
-    resume: Any = None        # the Req that started this job: saved for a restart to run again
+    lang: str = "en"  # the user's language, for messages sent outside their update (restart notice)
+    quiet: bool = False  # background delivery (subscriptions): never message the user about it
+    resume: Any = None  # the Req that started this job: saved for a restart to run again
 
     def request_cancel(self) -> None:
         self.cancel.set()
@@ -212,6 +218,7 @@ class UserJobs:
 
 # --------------------------------------------------------------------------- sessions
 
+
 class SessionStore:
     """Short-lived in-memory objects referenced from callback_data by a short id."""
 
@@ -252,6 +259,7 @@ class SessionStore:
 
 
 # --------------------------------------------------------------------------- ProgressReporter
+
 
 class ProgressReporter:
     """Periodically edits a status message from a ProgressState.

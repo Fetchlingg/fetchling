@@ -27,6 +27,7 @@ from .sites import _is_youtube_host
 
 log = logging.getLogger("bot.downloader")
 
+
 def _first_url(e: dict) -> str | None:
     u = e.get("url") or e.get("webpage_url")
     if u and u.startswith(("http://", "https://")):
@@ -48,8 +49,15 @@ def _flat_entries(info: dict, limit: int) -> list[dict]:
         u = _first_url(e)
         if not u:
             continue
-        out.append({"url": u, "id": e.get("id"), "title": e.get("title") or e.get("id") or "",
-                    "duration": e.get("duration"), "uploader": e.get("uploader") or e.get("channel")})
+        out.append(
+            {
+                "url": u,
+                "id": e.get("id"),
+                "title": e.get("title") or e.get("id") or "",
+                "duration": e.get("duration"),
+                "uploader": e.get("uploader") or e.get("channel"),
+            }
+        )
         if len(out) >= limit:
             break
     return out
@@ -61,6 +69,7 @@ class ExtractMixin:
             with self._ies_lock:
                 if self._ies is None:
                     from yt_dlp.extractor import gen_extractor_classes
+
                     self._ies = [ie for ie in gen_extractor_classes() if ie.ie_key() != "Generic"]
         return self._ies
 
@@ -108,8 +117,12 @@ class ExtractMixin:
         guard_url(url)
         youtube = _is_youtube_host(url)
         site = mirrors.site_for(url)
-        if (site and self._mirror_first.get(site, 0.0) > time.monotonic() and not flat_playlist
-                and getattr(self.cfg, "use_mirrors", True)):
+        if (
+            site
+            and self._mirror_first.get(site, 0.0) > time.monotonic()
+            and not flat_playlist
+            and getattr(self.cfg, "use_mirrors", True)
+        ):
             # this site was blocking yt-dlp a moment ago: ask the mirrors first and skip a failing round trip
             mirror = mirrors.find_video(url)
             if mirror:
@@ -126,11 +139,17 @@ class ExtractMixin:
                     opts["noplaylist"] = youtube and bool(re.search(r"[?&]v=", url))  # watch?v=..&list=.. -> the video
                     opts["playlistend"] = max(1, self.cfg.playlist_max_items * 2)
                     opts["lazy_playlist"] = True
-                    opts['ignore_no_formats_error'] = True  # upcoming premieres still need a wait card
+                    opts["ignore_no_formats_error"] = True  # upcoming premieres still need a wait card
                     if live_probe:
-                        opts.update(skip_download=True, socket_timeout=15, retries=0, extractor_retries=0,
-                                    noplaylist=True, playlistend=1)
-                        opts.setdefault('extractor_args', {}).setdefault('youtube', {}).update(skip=['hls', 'dash'])
+                        opts.update(
+                            skip_download=True,
+                            socket_timeout=15,
+                            retries=0,
+                            extractor_retries=0,
+                            noplaylist=True,
+                            playlistend=1,
+                        )
+                        opts.setdefault("extractor_args", {}).setdefault("youtube", {}).update(skip=["hls", "dash"])
                     if flat_playlist:
                         opts["extract_flat"] = "in_playlist"
                     with yt_dlp.YoutubeDL(opts) as ydl:
@@ -152,8 +171,12 @@ class ExtractMixin:
                 except BaseException as e:  # noqa: BLE001
                     err = map_error(e, youtube=youtube)
                     provider_stats.record("yt-dlp", "lookup", False)
-                    if (err.code in ("bot_check", "geo") and not tried_fallback and self.cfg.fallback_proxy
-                            and self.cfg.fallback_proxy != proxy):
+                    if (
+                        err.code in ("bot_check", "geo")
+                        and not tried_fallback
+                        and self.cfg.fallback_proxy
+                        and self.cfg.fallback_proxy != proxy
+                    ):
                         tried_fallback, proxy = True, self.cfg.fallback_proxy
                         log.info("extract: %s on %s, retrying via fallback proxy", err.code, url)
                         continue
@@ -179,8 +202,9 @@ class ExtractMixin:
         if code not in (*mirrors.CODES, "unsupported"):
             return None
         if x_status_id(url):
-            found = (self._x_mirror_info(url) if code in _X_MIRROR_CODES
-                     and getattr(self.cfg, "use_mirrors", True) else None)
+            found = (
+                self._x_mirror_info(url) if code in _X_MIRROR_CODES and getattr(self.cfg, "use_mirrors", True) else None
+            )
         else:
             found = mirrors.find_video(url) if getattr(self.cfg, "use_mirrors", True) else None
         if found is not None:
@@ -280,14 +304,17 @@ class ExtractMixin:
 
     async def extract(self, url: str, *, flat_playlist: bool = True) -> MediaInfo:
         loop = asyncio.get_running_loop()
-        result = await loop.run_in_executor(self._extract_pool, functools.partial(self._extract_sync, url, flat_playlist))
+        result = await loop.run_in_executor(
+            self._extract_pool, functools.partial(self._extract_sync, url, flat_playlist)
+        )
         if youtubemusic.is_music_url(url):
             result.url = url
         return result
 
     async def probe_live(self, url: str) -> MediaInfo:
         return await asyncio.get_running_loop().run_in_executor(
-            self._extract_pool, functools.partial(self._extract_sync, url, False, True))
+            self._extract_pool, functools.partial(self._extract_sync, url, False, True)
+        )
 
     def _search_sync(self, query: str, n: int) -> list[dict]:
         n = max(1, min(int(n), 50))
@@ -307,34 +334,57 @@ class ExtractMixin:
                 continue
             u = _first_url(e)
             if u:
-                out.append({"url": u, "title": e.get("title") or "", "duration": e.get("duration"),
-                            "uploader": e.get("uploader") or e.get("channel")})
+                out.append(
+                    {
+                        "url": u,
+                        "title": e.get("title") or "",
+                        "duration": e.get("duration"),
+                        "uploader": e.get("uploader") or e.get("channel"),
+                    }
+                )
         return out
 
     async def search(self, query: str, n: int = 8) -> list[dict]:
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(self._extract_pool, functools.partial(self._search_sync, query, n))
 
-    async def direct_url(self, url: str, choice: Choice, info: MediaInfo | None, *, max_bytes: int, max_height: int,
-                         limit: int, extra_opts: dict | None = None) -> tuple[str | None, dict | None, str]:
+    async def direct_url(
+        self,
+        url: str,
+        choice: Choice,
+        info: MediaInfo | None,
+        *,
+        max_bytes: int,
+        max_height: int,
+        limit: int,
+        extra_opts: dict | None = None,
+    ) -> tuple[str | None, dict | None, str]:
         """(direct media URL, its format, reason). The URL is set only when the file this choice would download is
         ONE ready-made mp4 (no merge/convert), small enough for Telegram to fetch itself, with no cookies/auth
         headers. Offline: just runs yt-dlp's format selection on the already-extracted info."""
         if choice.kind != "video" or choice.as_document or choice.section or choice.subs or extra_opts:
             return None, None, "choice"
-        if info is None or info.is_playlist or info.is_live or not info.raw or time.time() - info.fetched_at > INFO_MAX_AGE:
+        if (
+            info is None
+            or info.is_playlist
+            or info.is_live
+            or not info.raw
+            or time.time() - info.fetched_at > INFO_MAX_AGE
+        ):
             return None, None, "no fresh info"
         if info.raw.get("_mirror") == "cobalt":
             return None, None, "cobalt requires guarded local download"
         if self._is_youtube(url, info):
             return None, None, "youtube"  # googlevideo links are locked to this server's IP
         loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(self._extract_pool, functools.partial(
-            self._direct_url_sync, url, choice, info, max_bytes, max_height, limit))
+        return await loop.run_in_executor(
+            self._extract_pool,
+            functools.partial(self._direct_url_sync, url, choice, info, max_bytes, max_height, limit),
+        )
 
     def _direct_url_sync(self, url, choice, info, max_bytes, max_height, limit):
         if max_bytes:
-            limit = min(limit, max_bytes) if limit else max_bytes   # never above the owner's MAX_FILESIZE_MB
+            limit = min(limit, max_bytes) if limit else max_bytes  # never above the owner's MAX_FILESIZE_MB
         opts = self._common_opts(youtube=False, proxy=None, cookiefile=None, url=url)
         opts.update(self._build_format_opts(choice, info, max_bytes, max_height, False))
         opts.update(simulate=True, skip_download=True, noplaylist=True)
@@ -342,8 +392,9 @@ class ExtractMixin:
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 if max_bytes:
-                    self._install_size_selector(ydl, min(choice.height or 99999, max_height or 99999), max_bytes,
-                                                info.duration, {}, None)
+                    self._install_size_selector(
+                        ydl, min(choice.height or 99999, max_height or 99999), max_bytes, info.duration, {}, None
+                    )
                 res = ydl.process_ie_result(yt_dlp.YoutubeDL.sanitize_info(info.raw, True), download=False)
         except Exception as e:  # noqa: BLE001
             return None, None, f"select failed: {type(e).__name__}"
@@ -366,8 +417,11 @@ class ExtractMixin:
         """yt-dlp's size is often a guess (bitrate x duration, sometimes 10x off): ask the server (HEAD).
         Skipped when a proxy is set: the probe would otherwise show the media host this server's own address."""
         cfg = getattr(self, "cfg", None)
-        if f.get("filesize") or f.get("requested_formats") or any(
-                getattr(cfg, k, None) for k in ("proxy", "youtube_proxy", "fallback_proxy", "proxy_pool")):
+        if (
+            f.get("filesize")
+            or f.get("requested_formats")
+            or any(getattr(cfg, k, None) for k in ("proxy", "youtube_proxy", "fallback_proxy", "proxy_pool"))
+        ):
             return f
         u = f.get("url") or ""
         try:

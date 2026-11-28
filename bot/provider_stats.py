@@ -1,4 +1,5 @@
 """Small, thread-safe per-process fallback counters; no URLs or credentials."""
+
 import logging
 import threading
 import time
@@ -13,8 +14,13 @@ def record(provider: str, stage: str, ok: bool, started: float | None = None) ->
     with _LOCK:
         counts = _COUNTS.setdefault(provider, {})
         counts[key] = counts.get(key, 0) + 1
-    log.info("provider: %s stage=%s result=%s elapsed=%.3fs", provider, stage, "ok" if ok else "fail",
-             time.monotonic() - started if started is not None else 0)
+    log.info(
+        "provider: %s stage=%s result=%s elapsed=%.3fs",
+        provider,
+        stage,
+        "ok" if ok else "fail",
+        time.monotonic() - started if started is not None else 0,
+    )
 
 
 def snapshot() -> dict[str, dict[str, int]]:

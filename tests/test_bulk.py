@@ -10,13 +10,11 @@ def test_order_and_dedup_case_insensitive_host():
 
 def test_punctuation_stripped():
     text = "see (https://a.com/p), then https://b.com/q! and 'https://c.com/r'. Also https://d.com/s?"
-    assert links_from_text(text) == [
-        "https://a.com/p", "https://b.com/q", "https://c.com/r", "https://d.com/s"]
+    assert links_from_text(text) == ["https://a.com/p", "https://b.com/q", "https://c.com/r", "https://d.com/s"]
 
 
 def test_balanced_paren_kept():
-    assert links_from_text("https://en.wikipedia.org/wiki/X_(y)") == [
-        "https://en.wikipedia.org/wiki/X_(y)"]
+    assert links_from_text("https://en.wikipedia.org/wiki/X_(y)") == ["https://en.wikipedia.org/wiki/X_(y)"]
 
 
 def test_limit():
@@ -29,7 +27,6 @@ def test_non_http_ignored():
 
 
 def test_file_decode_and_cap():
-    assert links_from_file(b"https://a.com/1\n\xffhttps://a.com/2\n") == [
-        "https://a.com/1", "https://a.com/2"]
+    assert links_from_file(b"https://a.com/1\n\xffhttps://a.com/2\n") == ["https://a.com/1", "https://a.com/2"]
     with pytest.raises(ValueError):
         links_from_file(b"x" * 100, max_bytes=50)

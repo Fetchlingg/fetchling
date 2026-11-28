@@ -18,28 +18,38 @@ from .common import (
 class HistoryMixin:
     HISTORY_KEEP = 300  # newest entries kept per user
 
-    async def history_add(self, user_id: int, chat_id: int, msg_ids: list[int], url: str, key: str,
-                          title: str | None, kind: str) -> None:
+    async def history_add(
+        self, user_id: int, chat_id: int, msg_ids: list[int], url: str, key: str, title: str | None, kind: str
+    ) -> None:
         if not msg_ids:
             return
         now = _now()
         payload = json.dumps([int(m) for m in msg_ids])
 
         async def fn(conn: aiosqlite.Connection) -> None:
-            await _run(conn, "INSERT INTO history (user_id, chat_id, msg_ids, url, key, title, kind, created_at, "
-                             "last_msg) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                       (user_id, chat_id, payload, url, key, (title or "")[:300], kind, now, int(msg_ids[-1])))
-            await _run(conn, "DELETE FROM history WHERE user_id = ? AND id NOT IN "
-                             "(SELECT id FROM history WHERE user_id = ? ORDER BY id DESC LIMIT ?)",
-                       (user_id, user_id, self.HISTORY_KEEP))
+            await _run(
+                conn,
+                "INSERT INTO history (user_id, chat_id, msg_ids, url, key, title, kind, created_at, "
+                "last_msg) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (user_id, chat_id, payload, url, key, (title or "")[:300], kind, now, int(msg_ids[-1])),
+            )
+            await _run(
+                conn,
+                "DELETE FROM history WHERE user_id = ? AND id NOT IN "
+                "(SELECT id FROM history WHERE user_id = ? ORDER BY id DESC LIMIT ?)",
+                (user_id, user_id, self.HISTORY_KEEP),
+            )
 
         await self._tx(fn)
 
     async def history_page(self, user_id: int, offset: int, limit: int) -> tuple[list[dict], int]:
         """(rows newest first, total count) - ONLY this user's rows."""
         async with self._lock:
-            rows = await _all(self._c, "SELECT id, title, kind, created_at FROM history WHERE user_id = ? "
-                                       "ORDER BY id DESC LIMIT ? OFFSET ?", (user_id, limit, max(0, offset)))
+            rows = await _all(
+                self._c,
+                "SELECT id, title, kind, created_at FROM history WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?",
+                (user_id, limit, max(0, offset)),
+            )
             total = await _one(self._c, "SELECT COUNT(*) AS n FROM history WHERE user_id = ?", (user_id,))
         return rows, int(total["n"]) if total else 0
 
@@ -54,15 +64,21 @@ class HistoryMixin:
         payload = json.dumps([int(m) for m in msg_ids])
 
         async def fn(conn: aiosqlite.Connection) -> None:
-            await _run(conn, "UPDATE history SET msg_ids = ?, last_msg = ? WHERE id = ? AND user_id = ?",
-                       (payload, int(msg_ids[-1]) if msg_ids else None, entry_id, user_id))
+            await _run(
+                conn,
+                "UPDATE history SET msg_ids = ?, last_msg = ? WHERE id = ? AND user_id = ?",
+                (payload, int(msg_ids[-1]) if msg_ids else None, entry_id, user_id),
+            )
 
         await self._tx(fn)
 
     async def history_by_msg(self, user_id: int, msg_id: int) -> dict | None:
         """The history row whose buttons sit on message `msg_id` in this user's chat (owner-checked in SQL)."""
-        return await self._read("SELECT * FROM history WHERE user_id = ? AND last_msg = ? ORDER BY id DESC LIMIT 1",
-                                (user_id, msg_id), one=True)
+        return await self._read(
+            "SELECT * FROM history WHERE user_id = ? AND last_msg = ? ORDER BY id DESC LIMIT 1",
+            (user_id, msg_id),
+            one=True,
+        )
 
     async def history_delete(self, user_id: int, entry_id: int) -> None:
         async def fn(conn: aiosqlite.Connection) -> None:

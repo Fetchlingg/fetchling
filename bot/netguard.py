@@ -67,8 +67,8 @@ def guard_url(url: str, *, allow_loopback: bool = False) -> None:
 # ----------------------------------------------------------------------------- process-wide connect guard
 _ALLOWED: set[tuple[str, int]] = set()
 _installed = False
-_bypass = __import__("threading").local()   # socket.socketpair() on Windows connects over loopback
-DEFAULT_LOOPBACK_PORTS = (4416,)   # the YouTube PO-token helper
+_bypass = __import__("threading").local()  # socket.socketpair() on Windows connects over loopback
+DEFAULT_LOOPBACK_PORTS = (4416,)  # the YouTube PO-token helper
 
 
 def _canon(ip: str) -> str:
@@ -94,8 +94,15 @@ def allow_endpoint(url: str | None) -> None:
     if not host:
         return
     if port is None:
-        port = {"https": 443, "http": 80, "socks5": 1080, "socks5h": 1080, "socks4": 1080,
-                "socks4a": 1080, "socks": 1080}.get(parts.scheme, 80)
+        port = {
+            "https": 443,
+            "http": 80,
+            "socks5": 1080,
+            "socks5h": 1080,
+            "socks4": 1080,
+            "socks4a": 1080,
+            "socks": 1080,
+        }.get(parts.scheme, 80)
     try:
         infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
     except (OSError, UnicodeError, ValueError):
@@ -147,12 +154,13 @@ def install_connect_guard(extra_urls=()) -> None:
                 _check_addr(address)
             except ConnectionRefusedError:
                 import errno
+
                 return errno.ECONNREFUSED
         return orig_connect_ex(self, address)
 
     orig_pair = socket.socketpair
 
-    def socketpair(*a, **k):   # the event loop's own wake-up pipe: a private pair, never a remote host
+    def socketpair(*a, **k):  # the event loop's own wake-up pipe: a private pair, never a remote host
         _bypass.on = True
         try:
             return orig_pair(*a, **k)
@@ -160,8 +168,8 @@ def install_connect_guard(extra_urls=()) -> None:
             _bypass.on = False
 
     socket.socketpair = socketpair
-    socket.socket.connect = connect          # type: ignore[method-assign]
-    socket.socket.connect_ex = connect_ex    # type: ignore[method-assign]
+    socket.socket.connect = connect  # type: ignore[method-assign]
+    socket.socket.connect_ex = connect_ex  # type: ignore[method-assign]
 
 
 # ----------------------------------------------------------------------------- the owner's download proxy

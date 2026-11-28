@@ -12,6 +12,7 @@ from ..errors import UserFacingError
 
 log = logging.getLogger("bot.downloader")
 
+
 # =============================================================================== error mapping
 def _msg_of(exc: BaseException) -> str:
     msg = str(exc)
@@ -45,15 +46,33 @@ def map_error(exc: BaseException, *, youtube: bool = False) -> UserFacingError:
     elif has("private video", "this video is private", "is a private", "video is private"):
         code = "private"
     elif isinstance(unwrapped, yt_dlp.utils.GeoRestrictedError) or has(
-        "geo restrict", "geo-restrict", "not available in your country", "in your country",
-        "from your location", "not available in your region", "geographic",
+        "geo restrict",
+        "geo-restrict",
+        "not available in your country",
+        "in your country",
+        "from your location",
+        "not available in your region",
+        "geographic",
     ):
         code = "geo"
     elif has("larger than max-filesize", "file is larger than"):
         code = "too_large"
-    elif has("sign in", "log in", "login", "cookies", "members-only", "members only", "age-restricted",
-             "age restricted", "authentication", "requires payment", "join this channel",
-             "isn't available to everyone", "can't be seen by certain audiences", "inappropriate for some users"):
+    elif has(
+        "sign in",
+        "log in",
+        "login",
+        "cookies",
+        "members-only",
+        "members only",
+        "age-restricted",
+        "age restricted",
+        "authentication",
+        "requires payment",
+        "join this channel",
+        "isn't available to everyone",
+        "can't be seen by certain audiences",
+        "inappropriate for some users",
+    ):
         code = "login_required"
     elif has("empty media response", "ip address is blocked", "challenge_required"):
         code = "bot_check"
@@ -63,9 +82,20 @@ def map_error(exc: BaseException, *, youtube: bool = False) -> UserFacingError:
         code = "live"
     elif has("timed out", "timeout"):
         code = "timeout"
-    elif has("404", "not found", "unavailable", "removed", "deleted", "does not exist", "no longer available",
-             "terminated", "no video formats", "no video could be found", "no media found",
-             "no video in this post"):
+    elif has(
+        "404",
+        "not found",
+        "unavailable",
+        "removed",
+        "deleted",
+        "does not exist",
+        "no longer available",
+        "terminated",
+        "no video formats",
+        "no video could be found",
+        "no media found",
+        "no video in this post",
+    ):
         code = "not_found"
     else:
         code = "generic"
@@ -87,7 +117,9 @@ class _YtdlpLogger:
 
     # "[youtube] dQw4w9WgXcQ: Sign in..." -> "[youtube] Sign in...": the item id says what was downloaded
     _id_re = re.compile(r"^((?:ERROR: |WARNING: )?\[[^\]]+\])\s*[^\s:]+:\s*")
-    _path_re = re.compile(r"(?<![:\w/.])(?:[A-Za-z]:)?[\\/](?:[^\\/\n\"']*[\\/])+[^\\/\n\"']*")   # a path, to the line end
+    _path_re = re.compile(
+        r"(?<![:\w/.])(?:[A-Za-z]:)?[\\/](?:[^\\/\n\"']*[\\/])+[^\\/\n\"']*"
+    )  # a path, to the line end
 
     def _clean(self, msg) -> str:
         return self._path_re.sub("<file>", self._id_re.sub(r"\1 ", str(msg)))[:500]

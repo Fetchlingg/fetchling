@@ -20,13 +20,17 @@ def callbacks(markup):
 
 # ---------------------------------------------------------------- choice tokens
 
-@pytest.mark.parametrize("choice", [
-    Choice("video", height=1080, alang="nl"),
-    Choice("video", height=720, codec="av1"),
-    Choice("video", height=2160, mkv=True, as_document=True, slangs="en+nl"),
-    Choice("video", height=480, subs=True, slangs="en", codec="vp9", alang="pt-BR", section="10-20.5"),
-    Choice("audio", audio_fmt="mp3", alang="ja"),
-])
+
+@pytest.mark.parametrize(
+    "choice",
+    [
+        Choice("video", height=1080, alang="nl"),
+        Choice("video", height=720, codec="av1"),
+        Choice("video", height=2160, mkv=True, as_document=True, slangs="en+nl"),
+        Choice("video", height=480, subs=True, slangs="en", codec="vp9", alang="pt-BR", section="10-20.5"),
+        Choice("audio", audio_fmt="mp3", alang="ja"),
+    ],
+)
 def test_choice_token_roundtrip(choice):
     tok = choice.token()
     assert len(tok) <= 64
@@ -36,7 +40,7 @@ def test_choice_token_roundtrip(choice):
 def test_choice_normalizes_meaningless_fields():
     a = Choice("audio", audio_fmt="m4a", codec="av1", mkv=True, slangs="en")
     assert (a.codec, a.mkv, a.slangs) == ("", False, "")
-    assert Choice("video", slangs="en").slangs == ""          # no subtitles asked for
+    assert Choice("video", slangs="en").slangs == ""  # no subtitles asked for
     for bad in (dict(codec="h265"), dict(alang="e n"), dict(slangs="EN;rm")):
         with pytest.raises(ValueError):
             Choice("video", **bad)
@@ -56,11 +60,15 @@ def test_format_opts_for_dubs_codecs_and_mkv():
     assert o["merge_output_format"] == "mkv" and "vcodec:av01" in o["format_sort"]
     o = dl._build_format_opts(Choice("video", height=720), None, 10**9, 1080, True)
     assert o["format"] == "bv*+ba/b" and o["merge_output_format"] == "mp4"
-    info = NS(raw={"formats": [
-        {"format_id": "a1", "vcodec": "none", "acodec": "opus", "language": "en", "format_note": "original"},
-        {"format_id": "a2", "vcodec": "none", "acodec": "opus", "language": "nl"},
-        {"format_id": "v1", "vcodec": "avc1", "acodec": "none", "height": 720},
-    ]})
+    info = NS(
+        raw={
+            "formats": [
+                {"format_id": "a1", "vcodec": "none", "acodec": "opus", "language": "en", "format_note": "original"},
+                {"format_id": "a2", "vcodec": "none", "acodec": "opus", "language": "nl"},
+                {"format_id": "v1", "vcodec": "avc1", "acodec": "none", "height": 720},
+            ]
+        }
+    )
     o = dl._build_format_opts(Choice("video", height=720, mkv=True, slangs="en+nl"), info, 10**9, 1080, True)
     assert o["allow_multiple_audio_streams"] and o["merge_output_format"] == "mkv"
     assert o["subtitleslangs"] == ["en", "nl"]
@@ -77,6 +85,7 @@ def test_proxy_pool_rotates_and_youtube_proxy_wins():
 
 
 # ---------------------------------------------------------------- settings and keyboards
+
 
 def test_settings_simple_by_default_and_advanced_adds_options():
     s = UserSettings()
@@ -116,21 +125,28 @@ def test_more_menu_hides_video_extras_for_audio():
 
 # ---------------------------------------------------------------- stream links never leak the server
 
-@pytest.mark.parametrize("url,ok", [
-    ("https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1&ip=203.0.113.9", False),
-    ("https://cdn.example.com/v.mp4?token=abc&ip=203.0.113.9", False),
-    ("https://cdn.example.com/hls/ip/203.0.113.9/v.m3u8", False),
-    ("https://cdn.example.com/v.mp4?token=abc", True),
-])
+
+@pytest.mark.parametrize(
+    "url,ok",
+    [
+        ("https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1&ip=203.0.113.9", False),
+        ("https://cdn.example.com/v.mp4?token=abc&ip=203.0.113.9", False),
+        ("https://cdn.example.com/hls/ip/203.0.113.9/v.m3u8", False),
+        ("https://cdn.example.com/v.mp4?token=abc", True),
+    ],
+)
 def test_streamable(url, ok):
     from bot.tg.handlers_download import _streamable
+
     assert _streamable(url) is ok
 
 
 # ---------------------------------------------------------------- tags
 
+
 def test_tags_split_and_keep_url_fragments():
     from bot.tags import format_tags, split_tags
+
     text, tags = split_tags("https://example.com/v#t=10 #Music #music #trip")
     assert tags == ["music", "trip"]
     assert "https://example.com/v#t=10" in text
@@ -139,6 +155,7 @@ def test_tags_split_and_keep_url_fragments():
 
 def test_tags_go_under_caption():
     from bot.tg.pipeline import Pipeline
+
     pipe = Pipeline.__new__(Pipeline)
     pipe.ctx = NS(tags_for=lambda uid, url: ["trip"] if (uid, url) == (1, "u") else [])
     req = NS(user=NS(id=1), url="u")
@@ -148,15 +165,19 @@ def test_tags_go_under_caption():
 
 # ---------------------------------------------------------------- mandatory channel join
 
+
 def _join_ctx(get_member):
     async def get_chat_member(chan, uid):
         return get_member(chan, uid)
-    return NS(cfg=NS(join_channel="@chan", join_channel_url="", admin_ids={99}),
-              client=NS(get_chat_member=get_chat_member))
+
+    return NS(
+        cfg=NS(join_channel="@chan", join_channel_url="", admin_ids={99}), client=NS(get_chat_member=get_chat_member)
+    )
 
 
 def test_join_check_member_states():
     from bot.tg.join_and_groups import JoinCheck
+
     calls = []
 
     def member(chan, uid):
@@ -166,9 +187,9 @@ def test_join_check_member_states():
     jc = JoinCheck(_join_ctx(member))
     assert asyncio.run(jc.is_member(1)) is True
     assert asyncio.run(jc.is_member(2)) is False
-    assert asyncio.run(jc.is_member(99)) is True          # the owner is never asked
+    assert asyncio.run(jc.is_member(99)) is True  # the owner is never asked
     asyncio.run(jc.is_member(1))
-    assert calls == [1, 2]                                # cached
+    assert calls == [1, 2]  # cached
     assert "jc" in callbacks(jc.markup())
 
 
@@ -194,6 +215,7 @@ def test_join_check_fails_open_when_bot_cannot_check():
 
 def test_join_off_without_channel():
     from bot.tg.join_and_groups import JoinCheck
+
     ctx = _join_ctx(lambda c, u: 1 / 0)
     ctx.cfg.join_channel = ""
     assert JoinCheck(ctx).channel is None
@@ -202,16 +224,20 @@ def test_join_off_without_channel():
 
 # ---------------------------------------------------------------- uvloop
 
+
 def test_fast_event_loop_can_be_turned_off(monkeypatch):
     from bot import __main__ as m
+
     monkeypatch.setenv("FETCHLING_NO_UVLOOP", "1")
     assert m._fast_event_loop() is None
 
 
 # ---------------------------------------------------------------- wait sticker
 
+
 def test_wait_sticker_picks_the_utyaduck_folder_duck():
     from bot.tg.wait_sticker import PACK, pick_document
+
     assert PACK == "UtyaDuck"
     assert pick_document([("🦆", [1, 2]), ("📁", [2]), ("🐘", [2])]) == 2
     assert pick_document([("🙂", [1])]) is None

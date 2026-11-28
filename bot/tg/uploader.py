@@ -29,7 +29,7 @@ _TYPE_OF = {"video_note": "video", "voice": "audio"}
 @dataclass
 class Sent:
     message: Any
-    media: dict            # cache entry: {"file_id", "type", "chat_id", "msg_id", ...}
+    media: dict  # cache entry: {"file_id", "type", "chat_id", "msg_id", ...}
 
 
 def media_of(message: Any) -> tuple[str, str] | None:
@@ -50,8 +50,14 @@ def safe_filename(title: str, suffix: str) -> str:
 class UploadProgress:
     """Async progress callback for send_*; feeds a ProgressState and honours cancellation."""
 
-    def __init__(self, state: "ProgressState", cancel: threading.Event | None = None, part: int = 1, parts: int = 1,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        state: "ProgressState",
+        cancel: threading.Event | None = None,
+        part: int = 1,
+        parts: int = 1,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.state, self.cancel, self.part, self.parts, self._clock = state, cancel, part, parts, clock
         self._t0 = clock()
         self._mark = (self._t0, 0)
@@ -78,8 +84,15 @@ def _kind(result: "DownloadResult", as_document: bool) -> str:
 
 
 async def _send_one(
-    client: "Client", chat_id: int, path: Path, result: "DownloadResult", kind: str, caption: str,
-    progress: UploadProgress | None, markup: Any, reply_to: int | None,
+    client: "Client",
+    chat_id: int,
+    path: Path,
+    result: "DownloadResult",
+    kind: str,
+    caption: str,
+    progress: UploadProgress | None,
+    markup: Any,
+    reply_to: int | None,
 ) -> Any:
     from pyrogram.types import ReplyParameters
 
@@ -88,17 +101,35 @@ async def _send_one(
     name = safe_filename(result.title, path.suffix)
     # Pass the bound coroutine method: Kurigram awaits only callbacks that inspect.iscoroutinefunction()
     # accepts, and an instance with an async __call__ fails that test (never awaited: no progress, no cancel).
-    common: dict[str, Any] = dict(caption=caption, reply_markup=markup, reply_parameters=reply,
-                                  progress=progress.__call__ if progress is not None else None, thumb=thumb)
+    common: dict[str, Any] = dict(
+        caption=caption,
+        reply_markup=markup,
+        reply_parameters=reply,
+        progress=progress.__call__ if progress is not None else None,
+        thumb=thumb,
+    )
     if kind == "video":
         return await client.send_video(
-            chat_id, str(path), supports_streaming=True, duration=int(result.duration or 0),
-            width=int(result.width or 0), height=int(result.height or 0), file_name=name,
-            no_sound=False, **common)
+            chat_id,
+            str(path),
+            supports_streaming=True,
+            duration=int(result.duration or 0),
+            width=int(result.width or 0),
+            height=int(result.height or 0),
+            file_name=name,
+            no_sound=False,
+            **common,
+        )
     if kind == "audio":
         return await client.send_audio(
-            chat_id, str(path), title=result.title or None, performer=result.performer,
-            duration=int(result.duration or 0), file_name=name, **common)
+            chat_id,
+            str(path),
+            title=result.title or None,
+            performer=result.performer,
+            duration=int(result.duration or 0),
+            file_name=name,
+            **common,
+        )
     return await client.send_document(chat_id, str(path), file_name=name, force_document=True, **common)
 
 
@@ -121,9 +152,11 @@ async def send_result(
     for i, path in enumerate(files, 1):
         progress = UploadProgress(state, cancel, i, len(files)) if state is not None else None
         is_last = i == len(files)
-        msg = await with_flood_retry(lambda p=path, pr=progress, last=is_last, n=i: _send_one(
-            client, chat_id, p, result, kind, caption_for(n, len(files)), pr,
-            markup if last else None, reply_to))
+        msg = await with_flood_retry(
+            lambda p=path, pr=progress, last=is_last, n=i: _send_one(
+                client, chat_id, p, result, kind, caption_for(n, len(files)), pr, markup if last else None, reply_to
+            )
+        )
         if msg is None:
             raise UserFacingError("cancelled", "upload stopped")
         ref = media_of(msg)

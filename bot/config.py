@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
 _REQUIRED = ("BOT_TOKEN", "API_ID", "API_HASH", "OWNER_ID")
-FOREVER_DAYS = 36500   # "/grant <id>" without a number of days: access until /revoke
+FOREVER_DAYS = 36500  # "/grant <id>" without a number of days: access until /revoke
 
 # Optional AI services for speech-to-text and translation.
 GOOGLE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
@@ -25,27 +25,27 @@ AI_DEFAULTS = {
 
 @dataclass(frozen=True)
 class Settings:
-    base_dir: Path                 # project root (parent of bot/) - holds the code and bin/
-    home_dir: Path                 # where data/, downloads/ and cookies/ live
-    brand: str                     # display name shown to users
+    base_dir: Path  # project root (parent of bot/) - holds the code and bin/
+    home_dir: Path  # where data/, downloads/ and cookies/ live
+    brand: str  # display name shown to users
     bot_token: str
     api_id: int
     api_hash: str
-    owner_id: int                  # the only person who can use the bot (plus people they /grant)
+    owner_id: int  # the only person who can use the bot (plus people they /grant)
 
     # limits
-    max_filesize_mb: int           # default 2000 (Telegram's limit for bots)
-    daily_limit: int               # downloads per granted user per day, 0 = unlimited (the owner is never limited)
-    playlist_max_items: int        # default 50
-    max_concurrent_jobs: int       # default 4
-    max_jobs_per_user: int         # default 3
-    download_hard_cap_mb: int      # absolute per-job disk ceiling (0 = disabled), default 6000
+    max_filesize_mb: int  # default 2000 (Telegram's limit for bots)
+    daily_limit: int  # downloads per granted user per day, 0 = unlimited (the owner is never limited)
+    playlist_max_items: int  # default 50
+    max_concurrent_jobs: int  # default 4
+    max_jobs_per_user: int  # default 3
+    download_hard_cap_mb: int  # absolute per-job disk ceiling (0 = disabled), default 6000
 
     # yt-dlp / network
     proxy: str | None
     youtube_proxy: str | None
     fallback_proxy: str | None
-    concurrent_fragments: int      # default 16
+    concurrent_fragments: int  # default 16
     use_aria2c: bool
     pot_provider_url: str | None
     cookies_dir: Path
@@ -56,20 +56,20 @@ class Settings:
     # rate limits (per-user message flood). granted = owner + granted users; everyone else gets the stricter one.
     flood_granted: int
     flood_ungranted: int
-    flood_window: float            # sliding window in seconds
+    flood_window: float  # sliding window in seconds
 
     # uploads: extra parallel MTProto connections per big upload (0/1 = stock single-connection uploader)
     upload_connections: int = 6
 
     # languages offered on this bot (first = default when the user's Telegram language isn't offered)
     languages: tuple[str, ...] = ("en", "nl")
-    wait_sticker_pack: str = "UtyaDuck"   # sticker pack for the "working on it" sticker, "" = off
+    wait_sticker_pack: str = "UtyaDuck"  # sticker pack for the "working on it" sticker, "" = off
 
     # channel / playlist subscriptions (/following)
     subs_enabled: bool = True
-    subs_max_per_user: int = 10       # the owner is unlimited
-    subs_check_minutes: int = 30      # how often each followed channel is checked
-    subs_max_new_per_check: int = 3   # at most this many new uploads sent per channel per check
+    subs_max_per_user: int = 10  # the owner is unlimited
+    subs_check_minutes: int = 30  # how often each followed channel is checked
+    subs_max_new_per_check: int = 3  # at most this many new uploads sent per channel per check
 
     # playlists: pause between VIDEO items (seconds, plus a little random jitter) so sites don't rate-limit us
     playlist_video_delay: float = 4.0
@@ -81,7 +81,7 @@ class Settings:
     direct_send: bool = True
     # second opinion when yt-dlp can't read an Instagram / TikTok / Reddit post: public embed-fixer mirrors
     use_mirrors: bool = True
-    cobalt_api_url: str = ""          # separate optional HTTP service; empty = disabled
+    cobalt_api_url: str = ""  # separate optional HTTP service; empty = disabled
     cobalt_api_key: str = field(default="", repr=False)
     # a restart waits up to this long for running downloads to finish
     restart_wait_seconds: int = 300
@@ -105,7 +105,7 @@ class Settings:
     convert_max_frames: int = 40
     convert_frame_seconds: int = 5
     convert_timeout: int = 100
-    converter_socket: str = '/run/fetchling-convert/convert.sock'
+    converter_socket: str = "/run/fetchling-convert/convert.sock"
     media_max_input_mb: int = 500
     media_max_duration: int = 3600
     media_max_output_mb: int = 2000
@@ -121,9 +121,9 @@ class Settings:
     # Optional AI service (speech-to-text + translation): "google" (Google AI Studio) or "openai" (any
     # OpenAI-compatible service). Empty provider or key = both features off.
     ai_provider: str = ""
-    translate_api_key: str = field(default='', repr=False)
-    translate_api_url: str = ''
-    translate_model: str = ''
+    translate_api_key: str = field(default="", repr=False)
+    translate_api_url: str = ""
+    translate_model: str = ""
     translate_max_chars: int = 30000
     translate_user_daily_chars: int = 60000
     translate_user_daily_calls: int = 20
@@ -135,9 +135,9 @@ class Settings:
     translate_breaker_cooldown: int = 600
     translate_auth_cooldown: int = 3600
 
-    stt_api_key: str = field(default='', repr=False)
-    stt_api_url: str = ''
-    stt_model: str = ''
+    stt_api_key: str = field(default="", repr=False)
+    stt_api_url: str = ""
+    stt_model: str = ""
     stt_max_seconds: int = 600
     stt_user_daily_minutes: int = 15
     stt_user_daily_calls: int = 10
@@ -190,8 +190,6 @@ def _float(name: str, default: float) -> float:
         return float(value)
     except ValueError:
         raise _ConfigError(f"{name} must be a number.") from None
-
-
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -262,8 +260,15 @@ def _ai() -> dict:
     provider = (_raw("AI_PROVIDER") or "").lower()
     key = _raw("AI_API_KEY") or ""
     if not provider or not key:
-        return {"ai_provider": "", "stt_api_key": "", "stt_api_url": "", "stt_model": "",
-                "translate_api_key": "", "translate_api_url": "", "translate_model": ""}
+        return {
+            "ai_provider": "",
+            "stt_api_key": "",
+            "stt_api_url": "",
+            "stt_model": "",
+            "translate_api_key": "",
+            "translate_api_url": "",
+            "translate_model": "",
+        }
     if provider not in AI_DEFAULTS:
         raise _ConfigError("AI_PROVIDER must be 'google' or 'openai' (or empty to turn it off).")
     base, stt_model, translate_model = AI_DEFAULTS[provider]
@@ -298,8 +303,11 @@ def _build(base_dir: Path) -> Settings:
         base_dir=base_dir,
         home_dir=home_dir,
         brand=_raw("BRAND_NAME") or "Fetchling",
-        wait_sticker_pack=("" if (_raw("WAIT_STICKER_PACK") or "").strip().lower() in ("off", "none", "0")
-                           else ((_raw("WAIT_STICKER_PACK") or "").strip() or "UtyaDuck")),
+        wait_sticker_pack=(
+            ""
+            if (_raw("WAIT_STICKER_PACK") or "").strip().lower() in ("off", "none", "0")
+            else ((_raw("WAIT_STICKER_PACK") or "").strip() or "UtyaDuck")
+        ),
         bot_token=_raw("BOT_TOKEN") or "",
         api_id=_int("API_ID", 0),
         api_hash=_raw("API_HASH") or "",
@@ -337,8 +345,9 @@ def _build(base_dir: Path) -> Settings:
         cobalt_api_key=_raw("COBALT_API_KEY") or "",
         restart_wait_seconds=max(0, min(3600, _int("RESTART_WAIT_SECONDS", 300))),
         backup_hours=max(0, _int("BACKUP_HOURS", 0)),
-        allowed_groups=frozenset(int(x) for x in (_raw("ALLOWED_GROUPS") or "").replace(" ", "").split(",")
-                                 if x.lstrip("-").isdigit()),
+        allowed_groups=frozenset(
+            int(x) for x in (_raw("ALLOWED_GROUPS") or "").replace(" ", "").split(",") if x.lstrip("-").isdigit()
+        ),
         join_channel=(_raw("JOIN_CHANNEL") or "").strip(),
         join_channel_url=(_raw("JOIN_CHANNEL_URL") or "").strip(),
         bulk_max_links=max(1, min(100, _int("BULK_MAX_LINKS", 20))),

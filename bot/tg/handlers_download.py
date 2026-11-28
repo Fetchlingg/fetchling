@@ -4,37 +4,56 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-import logging
 import io
+import logging
 import re
 from typing import Any
 
-from pyrogram import Client, filters
+from pyrogram import Client, enums, filters
 from pyrogram import errors as tg_errors
 from pyrogram.types import CallbackQuery, ForceReply, Message, ReplyParameters
 
-from pyrogram import enums
-
-from .. import photos, spotify, lyrics, youtubemusic
+from .. import lyrics, photos, spotify, youtubemusic
 from ..downloader import Choice, MediaInfo, extra_digest, parse_user_args
 from ..errors import UserFacingError
 from . import keyboards as kb
 from . import texts
 from .ctx import UNLIMITED_HEIGHT, Ctx, UserCtx
 from .i18n import _, _f
-from .pipeline import (EXTRACT_TIMEOUT, access_lost, Pipeline, PlaylistPick, Req, RetryFailed, Session, is_audio_only,
-                       spotify_meta)
-from .util import (fmt_size, MAX_URLS_PER_MESSAGE, BLOCKED_ERRORS, chat_action, extract_urls, normalize_url,
-                   parse_cut, strip_urls, with_flood_retry)
+from .pipeline import (
+    EXTRACT_TIMEOUT,
+    Pipeline,
+    PlaylistPick,
+    Req,
+    RetryFailed,
+    Session,
+    access_lost,
+    is_audio_only,
+    spotify_meta,
+)
+from .util import (
+    BLOCKED_ERRORS,
+    MAX_URLS_PER_MESSAGE,
+    chat_action,
+    extract_urls,
+    fmt_size,
+    normalize_url,
+    parse_cut,
+    strip_urls,
+    with_flood_retry,
+)
 
 log = logging.getLogger(__name__)
 
 STANDARD_HEIGHTS = (2160, 1440, 1080, 720, 480, 360, 240, 144)
 CARD_SESSION = "card"
+
+
 def _streamable(url: str) -> bool:
     """A stream link is only useful (and only shown) when the site doesn't tie it to the bot's server:
     those links carry the server's address and fail anywhere else."""
     from urllib.parse import parse_qs, urlsplit
+
     try:
         parts = urlsplit(url)
     except ValueError:
@@ -46,13 +65,38 @@ def _streamable(url: str) -> bool:
     return not ({"ip", "ipbits", "client_ip", "clientip", "ip_address"} & q) and "/ip/" not in parts.path
 
 
-DELIVERED_ACTIONS = frozenset({"a", "q", "b", "v", "m", "k", "ly", "id", "ch", "ct", "cd", "cs", "tr", "tl", "tx",
-                               "mo", "ln", "fl", "fi", "al", "sa", "mk"})   # buttons that sit under a delivered file
+DELIVERED_ACTIONS = frozenset(
+    {
+        "a",
+        "q",
+        "b",
+        "v",
+        "m",
+        "k",
+        "ly",
+        "id",
+        "ch",
+        "ct",
+        "cd",
+        "cs",
+        "tr",
+        "tl",
+        "tx",
+        "mo",
+        "ln",
+        "fl",
+        "fi",
+        "al",
+        "sa",
+        "mk",
+    }
+)  # buttons that sit under a delivered file
 # the reply to the "Clip" button: "1:30-2:45", "90 - 120", "1:30 to 2:45"
 CUT_RANGE_RE = re.compile(r"^\s*\d[\d:.]*\s*(?:-|–|—|to)\s*\d[\d:.]*\s*$", re.IGNORECASE)
 
 
 # --------------------------------------------------------------------------- pure helpers
+
 
 def bucket_of(res: int | None) -> int | None:
     """Standard label for a resolution (short side). 5% slack, so a 716px or 1076px encode is 720p / 1080p."""
@@ -94,6 +138,7 @@ def is_locked(user: UserCtx, height: int) -> bool:
 
 # --------------------------------------------------------------------------- core entry
 
+
 class DownloadFlow:
     """Glue between Telegram handlers and the Pipeline (kept as a class so tests can drive it directly)."""
 
@@ -102,27 +147,37 @@ class DownloadFlow:
         self.pipe = pipe or Pipeline(ctx)
         self.lyrics = lyrics.Client()
         from .handlers_media import UploadFlow
+
         self.uploads = UploadFlow(self)
         from .features import Features
+
         self.features = Features(self)
         from .live import LiveWaits
+
         self.live = LiveWaits(self)
         from .navigation import Navigation
         from .translations import Translations
+
         self.nav = Navigation(self)
         self.translations = Translations(self)
 
     # ---- URL processing ------------------------------------------------------------------
     async def process_url(
-        self, user: UserCtx, chat_id: int, url: str, reply_to: int | None = None, *,
-        extra_args: str = "", section: str = "",
+        self,
+        user: UserCtx,
+        chat_id: int,
+        url: str,
+        reply_to: int | None = None,
+        *,
+        extra_args: str = "",
+        section: str = "",
     ) -> None:
         ctx = self.ctx
         if access_lost(ctx, user):  # private bot: only the owner and granted users (the gate stops the rest)
             return
         if reply_to and not ctx.draining:
             try:
-                await asyncio.wait_for(ctx.client.send_reaction(chat_id, reply_to, '👀', big=True), 2)
+                await asyncio.wait_for(ctx.client.send_reaction(chat_id, reply_to, "👀", big=True), 2)
             except Exception:
                 pass  # Optional reaction must never delay/fail a request or retry FloodWait.
         norm = normalize_url(url)
@@ -148,8 +203,9 @@ class DownloadFlow:
                 return
             digest = extra_digest(normalized)
         try:
-            choice = self.pipe.make_choice(user, kind="audio" if youtubemusic.is_music_url(norm) else "video",
-                                           section=section, extra=digest)
+            choice = self.pipe.make_choice(
+                user, kind="audio" if youtubemusic.is_music_url(norm) else "video", section=section, extra=digest
+            )
         except ValueError:
             await ctx.send_error(chat_id, "bad_args", reply_to=reply_to)
             return
@@ -160,8 +216,10 @@ class DownloadFlow:
 
     async def handle_text_urls(self, user: UserCtx, chat_id: int, text: str, reply_to: int | None) -> None:
         from ..tags import split_tags
+
         text, tags = split_tags(text)
         from ..bulk import links_from_text
+
         urls = links_from_text(text, limit=max(MAX_URLS_PER_MESSAGE, int(getattr(self.ctx.cfg, "bulk_max_links", 20))))
         for url in urls:
             self.ctx.set_tags(user.id, normalize_url(url), tags)
@@ -173,8 +231,9 @@ class DownloadFlow:
         for url in urls:
             await self.process_url(user, chat_id, url, reply_to, extra_args=extra_args)
 
-    async def cut_reply(self, user: UserCtx, chat_id: int, cut: tuple[str, str, int], text: str,
-                        reply_to: int | None) -> None:
+    async def cut_reply(
+        self, user: UserCtx, chat_id: int, cut: tuple[str, str, int], text: str, reply_to: int | None
+    ) -> None:
         """The time range sent after tapping "Clip" under a delivered file: cut that link."""
         ctx = self.ctx
         if ctx.get_cut_wait(user.id) != cut:
@@ -188,7 +247,7 @@ class DownloadFlow:
             _url, section = parse_cut(f"{url} {rng}")
             choice = self.pipe.make_choice(user, kind=kind, section=section)
         except ValueError:
-            await ctx.send(chat_id, _(texts.CUT_BAD_RANGE), None, reply_to)   # still waiting: they can retype it
+            await ctx.send(chat_id, _(texts.CUT_BAD_RANGE), None, reply_to)  # still waiting: they can retype it
             return
         ctx.clear_cut_wait(user.id)
         await self.pipe.request(Req(user, chat_id, url, choice, reply_to))
@@ -209,20 +268,27 @@ class DownloadFlow:
                 if coll.kind != "track":
                     await ctx.delete(chat_id, status_id)
                     info = pipe.spotify_info(url, coll)
-                    await pipe.show_playlist_card(Req(user, chat_id, url, pipe.make_choice(user, kind="audio"),
-                                                      reply_to, info), info)
+                    await pipe.show_playlist_card(
+                        Req(user, chat_id, url, pipe.make_choice(user, kind="audio"), reply_to, info), info
+                    )
                     return
                 track = coll.tracks[0]
                 if status_id:
                     await ctx.edit(chat_id, status_id, _f("🔎 Finding <b>{track}</b>…", track=texts.esc(track.label)))
                 yt = await pipe.spotify_match(track)
             if not yt:
-                await ctx.send_error(chat_id, "not_found", reply_to=reply_to, edit_msg_id=status_id,
-                                     text=_f("🔍 I couldn't find a reliable match for <b>{track}</b>.", track=texts.esc(track.label)))
+                await ctx.send_error(
+                    chat_id,
+                    "not_found",
+                    reply_to=reply_to,
+                    edit_msg_id=status_id,
+                    text=_f("🔍 I couldn't find a reliable match for <b>{track}</b>.", track=texts.esc(track.label)),
+                )
                 return
             await ctx.delete(chat_id, status_id)
-            await pipe.request(Req(user, chat_id, yt, pipe.spotify_choice(user, track), reply_to,
-                                   meta=spotify_meta(track)))
+            await pipe.request(
+                Req(user, chat_id, yt, pipe.spotify_choice(user, track), reply_to, meta=spotify_meta(track))
+            )
         except asyncio.CancelledError:
             raise
         except BLOCKED_ERRORS:
@@ -232,23 +298,35 @@ class DownloadFlow:
             await ctx.send_error(chat_id, code, reply_to=reply_to, edit_msg_id=status_id)
 
     # ---- ask mode card ---------------------------------------------------------------------
-    async def quality_options(self, user: UserCtx, info: MediaInfo, current: int | None = None,
-                              ) -> tuple[list[kb.QualityOption], dict[str, bool]]:
+    async def quality_options(
+        self,
+        user: UserCtx,
+        info: MediaInfo,
+        current: int | None = None,
+    ) -> tuple[list[kb.QualityOption], dict[str, bool]]:
         ctx, pipe = self.ctx, self.pipe
         buckets = quality_buckets(info.heights) if info.has_video else []
         if info.has_video and not buckets:
             buckets = [(0, 0)]
         cur = bucket_of(delivered_res(info.heights, current))
-        choices = [(b, src, pipe.key_for(info.base_key, pipe.make_choice(user, height=src or b))[0])
-                   for b, src in buckets]
-        audio_keys = {f: pipe.key_for(info.base_key, pipe.make_choice(user, kind="audio", audio_fmt=f))[0]
-                      for f in ("m4a", "mp3")}
-        found = await asyncio.gather(*(ctx.db.cache_get(k) for _, _, k in choices),
-                                     *(ctx.db.cache_get(k) for k in audio_keys.values()))
+        choices = [
+            (b, src, pipe.key_for(info.base_key, pipe.make_choice(user, height=src or b))[0]) for b, src in buckets
+        ]
+        audio_keys = {
+            f: pipe.key_for(info.base_key, pipe.make_choice(user, kind="audio", audio_fmt=f))[0] for f in ("m4a", "mp3")
+        }
+        found = await asyncio.gather(
+            *(ctx.db.cache_get(k) for _, _, k in choices), *(ctx.db.cache_get(k) for k in audio_keys.values())
+        )
         options = [
-            kb.QualityOption(src or b, cached=bool(found[i]), locked=is_locked(user, b),
-                             size=info.size_estimates.get(src) if src else None, current=(b == cur and b != 0),
-                             label=b)
+            kb.QualityOption(
+                src or b,
+                cached=bool(found[i]),
+                locked=is_locked(user, b),
+                size=info.size_estimates.get(src) if src else None,
+                current=(b == cur and b != 0),
+                label=b,
+            )
             for i, (b, src, _) in enumerate(choices)
         ]
         audio_cached = {f: bool(found[len(choices) + j]) for j, f in enumerate(audio_keys)}
@@ -262,7 +340,7 @@ class DownloadFlow:
             return
         if await pipe.serve_cached_album(req) is not None:
             return
-        if access_lost(ctx, user):   # /revoke landed while waiting for the quota lock
+        if access_lost(ctx, user):  # /revoke landed while waiting for the quota lock
             await ctx.send(chat_id, texts.no_access(), None, reply_to)
             return
         if ctx.draining:
@@ -293,8 +371,9 @@ class DownloadFlow:
                 return
             options, audio_cached = await self.quality_options(user, info)
             sid = ctx.sessions.put(Session(user.id, url, info, extra=CARD_SESSION))
-            markup = kb.quality_kb(sid, options, audio_cached=audio_cached, **pipe.features_for(info),
-                                   **self.grid_extras(info, ""))
+            markup = kb.quality_kb(
+                sid, options, audio_cached=audio_cached, **pipe.features_for(info), **self.grid_extras(info, "")
+            )
             await self._send_card(chat_id, info, markup, reply_to)
             await ctx.delete(chat_id, status_id)
         except asyncio.CancelledError:
@@ -310,9 +389,15 @@ class DownloadFlow:
         card = texts.video_card(info.title, info.uploader, info.duration)
         if info.thumbnail:
             try:
-                await with_flood_retry(lambda: ctx.client.send_photo(
-                    chat_id, info.thumbnail, caption=card, reply_markup=markup,
-                    reply_parameters=ReplyParameters(message_id=reply_to) if reply_to else None))
+                await with_flood_retry(
+                    lambda: ctx.client.send_photo(
+                        chat_id,
+                        info.thumbnail,
+                        caption=card,
+                        reply_markup=markup,
+                        reply_parameters=ReplyParameters(message_id=reply_to) if reply_to else None,
+                    )
+                )
                 return
             except BLOCKED_ERRORS:
                 raise
@@ -338,7 +423,9 @@ class DownloadFlow:
             await ctx.send_error(chat_id, code, reply_to=reply_to, edit_msg_id=sid_msg, text=text)
             return
         if not results:
-            await ctx.send_error(chat_id, "not_found", reply_to=reply_to, edit_msg_id=sid_msg, text=_(texts.SEARCH_EMPTY))
+            await ctx.send_error(
+                chat_id, "not_found", reply_to=reply_to, edit_msg_id=sid_msg, text=_(texts.SEARCH_EMPTY)
+            )
             return
         results = results[:8]
         sid = ctx.sessions.put(Session(user.id, "", None, results))
@@ -384,7 +471,7 @@ class DownloadFlow:
             if access_lost(self.ctx, user):
                 return
             if await self.pipe.quota_blocked(user, cached=False):
-                await self.ctx.send_error(msg.chat.id, 'quota', reply_to=msg.id)
+                await self.ctx.send_error(msg.chat.id, "quota", reply_to=msg.id)
                 return
             await self._show_lyrics(user, sess, msg)
 
@@ -393,14 +480,14 @@ class DownloadFlow:
         if access_lost(ctx, user):
             return
         if ctx.draining:
-            await ctx.send_error(msg.chat.id, 'restarting', reply_to=msg.id)
+            await ctx.send_error(msg.chat.id, "restarting", reply_to=msg.id)
             return
         # Telegram's audio metadata is also useful for old history/cache entries.
         meta = sess.music or {}
-        audio = getattr(msg, 'audio', None)
+        audio = getattr(msg, "audio", None)
         if not meta and audio:
-            meta = {'title': audio.title, 'artist': audio.performer, 'duration': audio.duration}
-        if not meta.get('title') or not meta.get('artist'):
+            meta = {"title": audio.title, "artist": audio.performer, "duration": audio.duration}
+        if not meta.get("title") or not meta.get("artist"):
             await ctx.send(msg.chat.id, _("📝 I couldn't find reliable lyrics for this song."), None, msg.id)
             return
         async with self.pipe.user_job(user, msg.chat.id, msg.id, quota=False, locked=True) as job:
@@ -408,50 +495,77 @@ class DownloadFlow:
                 return
             try:
                 async with ctx.track_activity():
-                    found = await self.lyrics.lookup(meta['title'], meta['artist'], meta.get('duration'), meta.get('album'))
+                    found = await self.lyrics.lookup(
+                        meta["title"], meta["artist"], meta.get("duration"), meta.get("album")
+                    )
                     if access_lost(ctx, user):
                         return
                     if not found:
-                        await ctx.send(msg.chat.id, _("📝 I couldn't find reliable lyrics for this song."), None, msg.id)
+                        await ctx.send(
+                            msg.chat.id, _("📝 I couldn't find reliable lyrics for this song."), None, msg.id
+                        )
                         return
                     # Check again after waiting for a queued lookup.
                     if job.cancel.is_set():
                         return
                     if ctx.draining:
-                        await ctx.send_error(msg.chat.id, 'restarting', reply_to=msg.id)
+                        await ctx.send_error(msg.chat.id, "restarting", reply_to=msg.id)
                         return
                     body = f"{meta['artist']} - {meta['title']}\nLRCLIB\n\n{found}"
                     from .translations import card_kb
+
                     text_sid, card = self.translations.remember(user, body)
                     markup = card_kb(text_sid)
                     if len(lyrics.split_text(body)) > 1:
-                        file = io.BytesIO(body.encode('utf-8'))
-                        file.name = 'lyrics.txt'
-                        sent = await with_flood_retry(lambda: ctx.client.send_document(
-                            msg.chat.id, file, reply_markup=markup, reply_parameters=ReplyParameters(message_id=msg.id)))
+                        file = io.BytesIO(body.encode("utf-8"))
+                        file.name = "lyrics.txt"
+                        sent = await with_flood_retry(
+                            lambda: ctx.client.send_document(
+                                msg.chat.id,
+                                file,
+                                reply_markup=markup,
+                                reply_parameters=ReplyParameters(message_id=msg.id),
+                            )
+                        )
                         card.message_id, card.document = sent.id, True
                     else:
                         chunks = lyrics.split_text(body)
                         for i, part in enumerate(chunks):
                             if job.cancel.is_set() or access_lost(ctx, user):
                                 return
-                            sent = await with_flood_retry(lambda part=part: ctx.client.send_message(
-                                msg.chat.id, part, parse_mode=enums.ParseMode.DISABLED,
-                                reply_markup=markup if i == len(chunks)-1 else None,
-                                reply_parameters=ReplyParameters(message_id=msg.id)))
+                            sent = await with_flood_retry(
+                                lambda part=part: ctx.client.send_message(
+                                    msg.chat.id,
+                                    part,
+                                    parse_mode=enums.ParseMode.DISABLED,
+                                    reply_markup=markup if i == len(chunks) - 1 else None,
+                                    reply_parameters=ReplyParameters(message_id=msg.id),
+                                )
+                            )
                             card.message_id = sent.id
                     await self.pipe.consume(user, cached=False)
             except lyrics.Unavailable:
-                await ctx.send(msg.chat.id, _("📝 Lyrics are unavailable right now. Please try again later."), None, msg.id)
+                await ctx.send(
+                    msg.chat.id, _("📝 Lyrics are unavailable right now. Please try again later."), None, msg.id
+                )
             except BLOCKED_ERRORS:
                 return
             except Exception:
-                log.warning('lyrics lookup/delivery failed', exc_info=True)
-                await ctx.send(msg.chat.id, _("📝 Lyrics are unavailable right now. Please try again later."), None, msg.id)
+                log.warning("lyrics lookup/delivery failed", exc_info=True)
+                await ctx.send(
+                    msg.chat.id, _("📝 Lyrics are unavailable right now. Please try again later."), None, msg.id
+                )
 
     async def start_choice(
-        self, user: UserCtx, sess: Session, msg: Any, *, kind: str, height: int | None = None,
-        audio_fmt: str | None = None, mkv: bool = False,
+        self,
+        user: UserCtx,
+        sess: Session,
+        msg: Any,
+        *,
+        kind: str,
+        height: int | None = None,
+        audio_fmt: str | None = None,
+        mkv: bool = False,
     ) -> None:
         """Start a download from a card / delivered-media button press."""
         ctx = self.ctx
@@ -461,16 +575,17 @@ class DownloadFlow:
         if is_card:
             await ctx.delete(chat_id, msg.id)
         choice = self.pipe.make_choice(user, kind=kind, height=height, audio_fmt=audio_fmt)
-        if sess.alang:   # the audio track chosen in the quality grid
+        if sess.alang:  # the audio track chosen in the quality grid
             choice = dataclasses.replace(choice, alang=sess.alang)
         if mkv and choice.kind == "video":
-            choice = dataclasses.replace(choice, mkv=True, alang="", as_document=True)   # MKV plays as a file
+            choice = dataclasses.replace(choice, mkv=True, alang="", as_document=True)  # MKV plays as a file
         await self.pipe.request(Req(user, chat_id, sess.url, choice, reply_to, sess.info))
 
     @staticmethod
     def grid_extras(info: Any, alang: str) -> dict:
         """The audio-track row of the quality grid: only when the video has more than one language."""
         from .. import formats
+
         langs = formats.audio_languages(info.raw) if info is not None and getattr(info, "raw", None) else []
         return {"audio_langs": langs, "alang": alang}
 
@@ -480,10 +595,12 @@ class DownloadFlow:
         if sess.info is None:
             sess.info = await self.ctx.run_extraction(lambda: self.ctx.downloader.extract(sess.url), EXTRACT_TIMEOUT)
 
-    async def extras_callback(self, q: Any, user: UserCtx, sid: str, sess: Session, msg: Any, action: str,
-                              args: list[str]) -> None:
+    async def extras_callback(
+        self, q: Any, user: UserCtx, sid: str, sess: Session, msg: Any, action: str, args: list[str]
+    ) -> None:
         """🔗 Stream link, 📋 All formats (and picking one), 🗣 audio track, 🎞 all tracks in one MKV."""
         from .. import formats
+
         ctx = self.ctx
         try:
             await self._ensure_info(sess)
@@ -500,15 +617,33 @@ class DownloadFlow:
             eff = user.settings.effective_quality(user.plan)
             links = [link for link in formats.direct_links(raw, eff) if _streamable(link["url"])]
             if not links:
-                await ctx.send(msg.chat.id, _("🔗 This site locks its links to the bot's own server, so they "
-                                              "can't be played anywhere else. Download the file instead."),
-                               None, msg.id)
+                await ctx.send(
+                    msg.chat.id,
+                    _(
+                        "🔗 This site locks its links to the bot's own server, so they "
+                        "can't be played anywhere else. Download the file instead."
+                    ),
+                    None,
+                    msg.id,
+                )
                 return
-            buttons = [[kb.Btn({"video+audio": _("▶️ Open video"), "video": _("🎬 Open video (no sound)"),
-                                "audio": _("🔊 Open audio")}.get(link["kind"], _("▶️ Open")), url=link["url"])]
-                       for link in links]
-            text = _("🔗 <b>Stream link</b>\nOpen it in VLC, mpv or your browser: long-press the button and copy "
-                     "the link. It stops working after a few hours.")
+            buttons = [
+                [
+                    kb.Btn(
+                        {
+                            "video+audio": _("▶️ Open video"),
+                            "video": _("🎬 Open video (no sound)"),
+                            "audio": _("🔊 Open audio"),
+                        }.get(link["kind"], _("▶️ Open")),
+                        url=link["url"],
+                    )
+                ]
+                for link in links
+            ]
+            text = _(
+                "🔗 <b>Stream link</b>\nOpen it in VLC, mpv or your browser: long-press the button and copy "
+                "the link. It stops working after a few hours."
+            )
             await ctx.send(msg.chat.id, text, kb.Markup(buttons), msg.id)
         elif action == "fl":
             rows = formats.format_table(raw, limit=64)
@@ -519,17 +654,25 @@ class DownloadFlow:
             page = int(args[0]) if args and args[0].isdigit() else 0
             pages = max(1, -(-len(rows) // self.FORMATS_PAGE))
             page = max(0, min(page, pages - 1))
-            chunk = rows[page * self.FORMATS_PAGE:(page + 1) * self.FORMATS_PAGE]
+            chunk = rows[page * self.FORMATS_PAGE : (page + 1) * self.FORMATS_PAGE]
             buttons = []
             for i, r in enumerate(chunk, page * self.FORMATS_PAGE):
-                label = " · ".join(x for x in (r["res"] or r["kind"], r["codec"], r["ext"],
-                                                fmt_size(r["size"]) if r.get("size") else "", r.get("lang") or "") if x)
+                label = " · ".join(
+                    x
+                    for x in (
+                        r["res"] or r["kind"],
+                        r["codec"],
+                        r["ext"],
+                        fmt_size(r["size"]) if r.get("size") else "",
+                        r.get("lang") or "",
+                    )
+                    if x
+                )
                 if r["kind"] == "audio":
                     label = "🔊 " + label
                 buttons.append([kb.Btn(label[:60], callback_data=f"fi:{sid}:{i}")])
             nav = kb.formats_kb(sid, page, pages).inline_keyboard
-            await ctx.client.edit_message_reply_markup(msg.chat.id, msg.id,
-                                                       reply_markup=kb.Markup(buttons + list(nav)))
+            await ctx.client.edit_message_reply_markup(msg.chat.id, msg.id, reply_markup=kb.Markup(buttons + list(nav)))
         elif action == "fi":
             rows = formats.format_table(raw, limit=64)
             i = int(args[0]) if args and args[0].isdigit() else -1
@@ -541,6 +684,7 @@ class DownloadFlow:
             kind = "audio" if rows[i]["kind"] == "audio" else "video"
             spec = f"-f {fid}+ba/{fid}" if rows[i]["kind"] == "video" else f"-f {fid}"
             from ..downloader import extra_digest, parse_user_args
+
             try:
                 opts, norm = parse_user_args(spec, user.id in ctx.cfg.admin_ids)
             except Exception:  # noqa: BLE001
@@ -554,8 +698,9 @@ class DownloadFlow:
                 await q.answer(_("This video has only one audio track."), show_alert=True)
                 return
             await q.answer()
-            await ctx.client.edit_message_reply_markup(msg.chat.id, msg.id,
-                                                       reply_markup=kb.audio_lang_kb(sid, langs, sess.alang))
+            await ctx.client.edit_message_reply_markup(
+                msg.chat.id, msg.id, reply_markup=kb.audio_lang_kb(sid, langs, sess.alang)
+            )
         elif action == "sa":
             langs = formats.audio_languages(raw)
             i = int(args[0]) if args and args[0].isdigit() else -1
@@ -591,11 +736,20 @@ class DownloadFlow:
         note = ""
         if len(options) <= 1 and sess.info.has_video:
             only = kb.height_label(options[0].label) if options and options[0].label else ""
-            note = (_f("This video only comes in {quality}.", quality=only) if only
-                    else _("This video only comes in one quality."))
+            note = (
+                _f("This video only comes in {quality}.", quality=only)
+                if only
+                else _("This video only comes in one quality.")
+            )
         log.info("quality grid: %d option(s)", len(options))
-        markup = kb.quality_kb(sid, options, audio_cached=audio_cached, back=True, **self.pipe.features_for(sess.info),
-                               **self.grid_extras(sess.info, sess.alang))
+        markup = kb.quality_kb(
+            sid,
+            options,
+            audio_cached=audio_cached,
+            back=True,
+            **self.pipe.features_for(sess.info),
+            **self.grid_extras(sess.info, sess.alang),
+        )
         try:
             await ctx.client.edit_message_reply_markup(msg.chat.id, msg.id, reply_markup=markup)
         except tg_errors.MessageNotModified:
@@ -604,13 +758,24 @@ class DownloadFlow:
             raise
         except Exception:  # noqa: BLE001 - the media message can't take new buttons: show the grid separately
             log.warning("quality grid: editing buttons of msg %s failed, sending a new message", msg.id, exc_info=True)
-            await ctx.send(msg.chat.id, _("🎚 Choose a quality:"),
-                           kb.quality_kb(sid, options, audio_cached=audio_cached, back=False, **self.pipe.features_for(sess.info),
-                                         **self.grid_extras(sess.info, sess.alang)), msg.id)
+            await ctx.send(
+                msg.chat.id,
+                _("🎚 Choose a quality:"),
+                kb.quality_kb(
+                    sid,
+                    options,
+                    audio_cached=audio_cached,
+                    back=False,
+                    **self.pipe.features_for(sess.info),
+                    **self.grid_extras(sess.info, sess.alang),
+                ),
+                msg.id,
+            )
         return None, note
 
 
 # --------------------------------------------------------------------------- registration
+
 
 def register_download_handlers(app: Client, ctx: Ctx, flow: DownloadFlow | None = None) -> DownloadFlow:
     flow = flow or DownloadFlow(ctx)
@@ -655,7 +820,11 @@ def register_download_handlers(app: Client, ctx: Ctx, flow: DownloadFlow | None 
         ok = ctx.user_jobs.cancel(q.data[2:], user.id)
         await q.answer(_(texts.CANCELLING) if ok else _(texts.NO_ACTIVE_JOBS))
 
-    @app.on_callback_query(filters.regex(r"^(v|m|a|q|b|k|ly|id|sd|r|rf|pl|ps|pt|pa|pg|pf|pk|s|ch|ct|cd|cs|tr|tl|ts|tx|lw|mo|ln|fl|fi|al|sa|mk):"))
+    @app.on_callback_query(
+        filters.regex(
+            r"^(v|m|a|q|b|k|ly|id|sd|r|rf|pl|ps|pt|pa|pg|pf|pk|s|ch|ct|cd|cs|tr|tl|ts|tx|lw|mo|ln|fl|fi|al|sa|mk):"
+        )
+    )
     async def choice_cb(client: Client, q: CallbackQuery) -> None:
         user = await ctx.gate(q.from_user, q)
         if user is None:
@@ -716,17 +885,28 @@ def register_download_handlers(app: Client, ctx: Ctx, flow: DownloadFlow | None 
                     await q.answer(note or _("🎚 Pick a quality below."))
                 elif note:
                     await ctx.send(msg.chat.id, f"ℹ️ {note}", None, msg.id)
-            elif action == "mo":   # ➕ More under a delivered file
+            elif action == "mo":  # ➕ More under a delivered file
                 await q.answer()
                 feats = flow.pipe.features_for(sess.info)
-                await ctx.client.edit_message_reply_markup(msg.chat.id, msg.id, reply_markup=kb.more_kb(
-                    sid, chapters=feats.get("chapters", False), transcript=feats.get("transcript", False),
-                    video=sess.kind != "audio"))
+                await ctx.client.edit_message_reply_markup(
+                    msg.chat.id,
+                    msg.id,
+                    reply_markup=kb.more_kb(
+                        sid,
+                        chapters=feats.get("chapters", False),
+                        transcript=feats.get("transcript", False),
+                        video=sess.kind != "audio",
+                    ),
+                )
             elif action in ("ln", "fl", "fi", "al", "sa", "mk"):
                 await flow.extras_callback(q, user, sid, sess, msg, action, parts[2:])
             elif action == "b":
                 await q.answer()
-                await ctx.client.edit_message_reply_markup(msg.chat.id, msg.id, reply_markup=kb.delivered_kb(sid, lyrics=bool(sess.music), **flow.pipe.features_for(sess.info)))
+                await ctx.client.edit_message_reply_markup(
+                    msg.chat.id,
+                    msg.id,
+                    reply_markup=kb.delivered_kb(sid, lyrics=bool(sess.music), **flow.pipe.features_for(sess.info)),
+                )
             elif action == "k":  # cut a clip out of this file: ask for the time range
                 await q.answer()
                 pending = ctx.set_cut_wait(user.id, sess.url, sess.kind, 0)
@@ -795,17 +975,28 @@ def register_download_handlers(app: Client, ctx: Ctx, flow: DownloadFlow | None 
                     pick.selected = set()
                 await q.answer()
                 titles = [e.get("title") or "" for e in info.entries]
-                await ctx.edit(msg.chat.id, msg.id, texts.playlist_pick_text(info.title, count, len(pick.selected)),
-                               kb.playlist_pick_kb(sid, titles, pick.selected, pick.page,
-                                                   audio_only=is_audio_only(info), limit=flow.pipe.playlist_limit()))
+                await ctx.edit(
+                    msg.chat.id,
+                    msg.id,
+                    texts.playlist_pick_text(info.title, count, len(pick.selected)),
+                    kb.playlist_pick_kb(
+                        sid,
+                        titles,
+                        pick.selected,
+                        pick.page,
+                        audio_only=is_audio_only(info),
+                        limit=flow.pipe.playlist_limit(),
+                    ),
+                )
             elif action == "pf":  # follow this channel / playlist: ask how to deliver new uploads
                 info = sess.info
                 if info is None or not info.is_playlist:
                     await q.answer(_(texts.SESSION_EXPIRED), show_alert=True)
                     return
                 await q.answer()
-                await ctx.edit(msg.chat.id, msg.id, texts.follow_ask(info.title),
-                               kb.follow_kind_kb(sid, is_audio_only(info)))
+                await ctx.edit(
+                    msg.chat.id, msg.id, texts.follow_ask(info.title), kb.follow_kind_kb(sid, is_audio_only(info))
+                )
             elif action == "pk":
                 info = sess.info
                 if info is None or not info.is_playlist:
@@ -830,7 +1021,9 @@ def register_download_handlers(app: Client, ctx: Ctx, flow: DownloadFlow | None 
             await q.answer(_(texts.SESSION_EXPIRED), show_alert=True)
 
     from .archive_bulk import register_archive_bulk
-    register_archive_bulk(app, ctx, flow)        # archives (📦 Unzip) and .txt link lists, before the toolbox
+
+    register_archive_bulk(app, ctx, flow)  # archives (📦 Unzip) and .txt link lists, before the toolbox
     from .handlers_media import register_media_handlers
+
     register_media_handlers(app, ctx, flow)
     return flow

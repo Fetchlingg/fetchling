@@ -23,25 +23,29 @@ def N_(text: str) -> str:
 # --------------------------------------------------------------------------- errors
 
 ERRORS: dict[str, str] = {
-    'convert_unavailable': N_('🔄 This converter is not available right now. Try another format later.'),
-    'convert_failed': N_('🔄 Conversion failed. The file may be damaged or this format may not be supported.'),
-    'convert_limit': N_('🔄 This file exceeds the conversion size, pixel, page or time limit.'),
-    'convert_type': N_('🔄 The file contents do not match a supported input format.'),
-    'translate_unavailable': N_('🌐 Translation is unavailable right now. Please try again later.'),
-    'translate_limit': N_('🌐 This text exceeds the translation limit, or your daily allowance is used up.'),
-    'translate_busy': N_('🌐 Please wait before starting another translation.'),
-    'no_chapters': N_('📑 No usable chapter timestamps were found.'),
-    'chapters_limit': N_('📑 This video has too many chapters to split. Download individual chapters instead.'),
-    'no_captions': N_('📜 No captions are available for this video.'),
-    'transcript_unavailable': N_('📜 Transcription is unavailable right now.'),
-    'stt_unavailable': N_('📜 Speech transcription is temporarily unavailable. Please try again tomorrow.'),
-    'stt_limit': N_("📜 You have reached today's speech transcription limit. Please try again tomorrow."),
-    'stt_busy': N_('📜 Please wait a little before requesting another speech transcription.'),
-    'transcript_duration': N_('📜 This media is too long for speech transcription.'),
-    "music_unsupported": N_("🎧 This music link is not supported without public track metadata. Try a song link from Spotify, Apple Music, Deezer or YouTube Music."),
+    "convert_unavailable": N_("🔄 This converter is not available right now. Try another format later."),
+    "convert_failed": N_("🔄 Conversion failed. The file may be damaged or this format may not be supported."),
+    "convert_limit": N_("🔄 This file exceeds the conversion size, pixel, page or time limit."),
+    "convert_type": N_("🔄 The file contents do not match a supported input format."),
+    "translate_unavailable": N_("🌐 Translation is unavailable right now. Please try again later."),
+    "translate_limit": N_("🌐 This text exceeds the translation limit, or your daily allowance is used up."),
+    "translate_busy": N_("🌐 Please wait before starting another translation."),
+    "no_chapters": N_("📑 No usable chapter timestamps were found."),
+    "chapters_limit": N_("📑 This video has too many chapters to split. Download individual chapters instead."),
+    "no_captions": N_("📜 No captions are available for this video."),
+    "transcript_unavailable": N_("📜 Transcription is unavailable right now."),
+    "stt_unavailable": N_("📜 Speech transcription is temporarily unavailable. Please try again tomorrow."),
+    "stt_limit": N_("📜 You have reached today's speech transcription limit. Please try again tomorrow."),
+    "stt_busy": N_("📜 Please wait a little before requesting another speech transcription."),
+    "transcript_duration": N_("📜 This media is too long for speech transcription."),
+    "music_unsupported": N_(
+        "🎧 This music link is not supported without public track metadata. Try a song link from Spotify, Apple Music, Deezer or YouTube Music."
+    ),
     "unsupported": N_("🤷 I can't download from that link. Check that it points to a video or audio page."),
     "private": N_("🔒 That content is private, so I can't access it."),
-    "login_required": N_("🔑 That content needs a login (age-restricted or members-only), so I can't fetch it right now."),
+    "login_required": N_(
+        "🔑 That content needs a login (age-restricted or members-only), so I can't fetch it right now."
+    ),
     "media_size": N_("📦 This file is too large for the toolbox or the selected output. Try a shorter clip."),
     "media_duration": N_("⌛ This file is too long for the toolbox, or its duration could not be read."),
     "media_range": N_("✂️ Choose a range inside this file. GIFs can be at most 15 seconds."),
@@ -51,11 +55,15 @@ ERRORS: dict[str, str] = {
     "geo": N_("🌍 That content isn't available from my server's region."),
     "not_found": N_("🔍 I couldn't find that. It may have been removed or the link is wrong."),
     "live": N_("🔴 This stream is still live or has not started. Send its link to wait for the finished video."),
-    "too_large": N_("📦 <b>That one's too big to send.</b>\n"
-                    "Telegram caps uploads at <b>2 GB</b>, and this bot's limit may be lower. "
-                    "Try a lower quality, grab 🎵 audio-only, or trim a clip with <code>/cut</code>."),
-    "filetype": N_("🚫 <b>That file type isn't allowed.</b>\n"
-                   "I can send video, audio, images and documents. Executables and similar files are restricted."),
+    "too_large": N_(
+        "📦 <b>That one's too big to send.</b>\n"
+        "Telegram caps uploads at <b>2 GB</b>, and this bot's limit may be lower. "
+        "Try a lower quality, grab 🎵 audio-only, or trim a clip with <code>/cut</code>."
+    ),
+    "filetype": N_(
+        "🚫 <b>That file type isn't allowed.</b>\n"
+        "I can send video, audio, images and documents. Executables and similar files are restricted."
+    ),
     "bot_check": N_("🛡 This site is rate-limiting us right now. Please try again in a few minutes."),
     "rate_limited": N_("⏱ Too many requests to that site. Please try again in a minute."),
     "bad_args": N_("⚠️ Those extra options aren't valid or aren't allowed. Check /help for what's supported."),
@@ -68,8 +76,9 @@ ERRORS: dict[str, str] = {
     "restarting": N_("♻️ I'm restarting for an update. Please send the link again in a minute."),
     "interrupted": N_("♻️ I had to restart and your download was interrupted. Please send the link again."),
     "restarting_resume": N_("♻️ I'm restarting for an update. I'll start your download again by myself in a minute."),
-    "interrupted_resume": N_("♻️ I had to restart and your download was interrupted. "
-                             "I'll start it again by myself in a minute."),
+    "interrupted_resume": N_(
+        "♻️ I had to restart and your download was interrupted. I'll start it again by myself in a minute."
+    ),
 }
 
 # blocks that the bot owner's own browser cookies usually fix (see cookies/README.txt)
@@ -94,8 +103,9 @@ CUT_ASK = N_(
     "Send the start and end time, for example <code>1:30-2:45</code>.\n"
     "<i>Send /cancel to stop.</i>"
 )
-CUT_BAD_RANGE = N_("⚠️ I couldn't read that. Send the range like <code>1:30-2:45</code> "
-                   "(the end after the start, 3 hours at most).")
+CUT_BAD_RANGE = N_(
+    "⚠️ I couldn't read that. Send the range like <code>1:30-2:45</code> (the end after the start, 3 hours at most)."
+)
 
 
 def error_text(code: str) -> str:
@@ -105,18 +115,20 @@ def error_text(code: str) -> str:
 def cookie_hint(is_owner: bool) -> str:
     """Added under errors that cookies usually fix. The owner gets the how-to, everyone else a pointer."""
     if is_owner:
-        return ("🍪 <b>Sites limiting or blocking you?</b> Add cookies from your own browser: export them "
-                "(see <code>cookies/README.txt</code>), then send the file here with the caption "
-                "<code>/cookies</code>. Use a spare account, not your main one.")
+        return (
+            "🍪 <b>Sites limiting or blocking you?</b> Add cookies from your own browser: export them "
+            "(see <code>cookies/README.txt</code>), then send the file here with the caption "
+            "<code>/cookies</code>. Use a spare account, not your main one."
+        )
     return _("🍪 If this keeps happening, ask the bot owner to add fresh cookies for this site.")
 
 
 def quota_text(limit: int) -> str:
-    return _f("📊 You've used all <b>{limit}</b> of today's downloads. "
-              "The counter resets at 00:00 UTC.", limit=limit)
+    return _f("📊 You've used all <b>{limit}</b> of today's downloads. The counter resets at 00:00 UTC.", limit=limit)
 
 
 # --------------------------------------------------------------------------- start / help / status
+
 
 def is_forever(until: int | float) -> bool:
     """Access granted without an end date (/grant <id> with no number of days)."""
@@ -135,16 +147,21 @@ def plan_line(name: str, until: int, used: int, limit: int) -> str:
 
 
 def welcome(brand: str, first_name: str | None, plan: str) -> str:
-    return _f("👋 <b>Hi, {name}!</b>\n\nSend a link to download a video or music.\nYou can also send a file to edit, or type a song name to search.\n🧰 Tools has more options.\n\n{plan}",
-              name=esc(first_name) if first_name else _("there"), plan=plan)
+    return _f(
+        "👋 <b>Hi, {name}!</b>\n\nSend a link to download a video or music.\nYou can also send a file to edit, or type a song name to search.\n🧰 Tools has more options.\n\n{plan}",
+        name=esc(first_name) if first_name else _("there"),
+        plan=plan,
+    )
 
 
-OWNER_HELP = ("\n\n👑 <b>Owner commands</b>\n"
-              "/grant &lt;user_id&gt; [days] — let someone use the bot\n"
-              "/revoke &lt;user_id&gt; — take access away\n"
-              "/users — who has access\n"
-              "/cookies — cookie status (send a cookie file with the caption /cookies to add one)\n"
-              "/admin · /health · /logs · /backup · /update · /uncache")
+OWNER_HELP = (
+    "\n\n👑 <b>Owner commands</b>\n"
+    "/grant &lt;user_id&gt; [days] — let someone use the bot\n"
+    "/revoke &lt;user_id&gt; — take access away\n"
+    "/users — who has access\n"
+    "/cookies — cookie status (send a cookie file with the caption /cookies to add one)\n"
+    "/admin · /health · /logs · /backup · /update · /uncache"
+)
 
 
 def help_text(brand: str, is_owner: bool = False) -> str:
@@ -225,8 +242,16 @@ def title_header(title: str) -> str:
     return f"<b>{esc(trim(title, 100))}</b>" if title else ""
 
 
-def playlist_summary(sent: int, failed: int, skipped_quota: bool, title: str, rate_stop: bool = False,
-                     *, interrupted: bool = False, failed_titles: list[str] | None = None) -> str:
+def playlist_summary(
+    sent: int,
+    failed: int,
+    skipped_quota: bool,
+    title: str,
+    rate_stop: bool = False,
+    *,
+    interrupted: bool = False,
+    failed_titles: list[str] | None = None,
+) -> str:
     lines = [f"📃 <b>{esc(trim(title, 100))}</b>", _f("✅ Sent: <b>{n}</b>", n=sent)]
     if failed:
         lines.append(_f("⚠️ Skipped: <b>{n}</b> (unavailable or too large)", n=failed))
@@ -237,14 +262,19 @@ def playlist_summary(sent: int, failed: int, skipped_quota: bool, title: str, ra
     if skipped_quota:
         lines.append(_("📊 Stopped early: daily limit reached."))
     if rate_stop:
-        lines.append(_("🛡 Stopped early: the site kept rate-limiting us. Send the link again later to get the rest "
-                       "(finished items come back instantly)."))
+        lines.append(
+            _(
+                "🛡 Stopped early: the site kept rate-limiting us. Send the link again later to get the rest "
+                "(finished items come back instantly)."
+            )
+        )
     if interrupted:
         lines.append(error_text("interrupted"))
     return "\n".join(lines)
 
 
 # --------------------------------------------------------------------------- captions & cards
+
 
 def caption(title: str, meta: str, part: tuple[int, int] | None = None) -> str:
     head = f"<b>{esc(trim(title, 900))}</b>" if title else ""
@@ -288,8 +318,12 @@ def playlist_card(title: str, count: int, limit_note: str = "", audio_only: bool
 
 
 def playlist_pick_text(title: str, count: int, selected: int) -> str:
-    return _f("☑️ <b>{title}</b>\nTap tracks to select them ({selected} of {count} selected), "
-              "then choose video or audio.", title=esc(trim(title, 150)), selected=selected, count=count)
+    return _f(
+        "☑️ <b>{title}</b>\nTap tracks to select them ({selected} of {count} selected), then choose video or audio.",
+        title=esc(trim(title, 150)),
+        selected=selected,
+        count=count,
+    )
 
 
 def search_header(query: str) -> str:
@@ -304,11 +338,16 @@ def search_button(title: str, duration: float | None) -> str:
 
 # --------------------------------------------------------------------------- history
 
+
 def history_header(total: int, offset: int, shown: int) -> str:
     if not total:
         return _("🕘 <b>Your history is empty.</b>\nEverything you download shows up here. Only you can see it.")
-    return _f("🕘 <b>Your downloads</b> ({first}–{last} of {total})\nTap one to get it again. "
-              "Only you can see this list.", first=offset + 1, last=offset + shown, total=total)
+    return _f(
+        "🕘 <b>Your downloads</b> ({first}–{last} of {total})\nTap one to get it again. Only you can see this list.",
+        first=offset + 1,
+        last=offset + shown,
+        total=total,
+    )
 
 
 def history_clear_confirm() -> str:
@@ -324,15 +363,20 @@ def history_gone() -> str:
 
 
 def history_custom_gone() -> str:
-    return _("That version was made with custom options and isn't saved anymore. Send the link again with the same options.")
+    return _(
+        "That version was made with custom options and isn't saved anymore. Send the link again with the same options."
+    )
 
 
 # --------------------------------------------------------------------------- subscriptions
 
+
 def subs_list(subs: list[dict], limit: int) -> str:
     if not subs:
-        return _("🔔 <b>You're not following anything yet.</b>\n"
-                 "Send a channel or playlist link and tap 🔔 <b>Follow for new uploads</b>.")
+        return _(
+            "🔔 <b>You're not following anything yet.</b>\n"
+            "Send a channel or playlist link and tap 🔔 <b>Follow for new uploads</b>."
+        )
     cap = _f(" (max {limit})", limit=limit) if limit else ""
     lines = [_f("🔔 <b>You follow {n} channel(s)</b>{cap}", n=len(subs), cap=cap), ""]
     for s in subs:
@@ -347,8 +391,12 @@ def follow_ask(title: str) -> str:
 
 
 def follow_ok(title: str, kind: str, minutes: int) -> str:
-    return _f("✅ Following <b>{title}</b>. I'll check about every {minutes} minutes and send new uploads as {kind}.",
-              title=esc(trim(title, 150)), minutes=minutes, kind=_("audio") if kind == "audio" else _("video"))
+    return _f(
+        "✅ Following <b>{title}</b>. I'll check about every {minutes} minutes and send new uploads as {kind}.",
+        title=esc(trim(title, 150)),
+        minutes=minutes,
+        kind=_("audio") if kind == "audio" else _("video"),
+    )
 
 
 def follow_already() -> str:
@@ -357,8 +405,6 @@ def follow_already() -> str:
 
 def follow_limit(limit: int) -> str:
     return _f("You can follow up to {limit} channels. Unfollow one in /following first.", limit=limit)
-
-
 
 
 def follow_disabled() -> str:
@@ -373,14 +419,15 @@ def unfollowed() -> str:
     return _("Unfollowed.")
 
 
-
-
 # --------------------------------------------------------------------------- settings
 
+
 def settings_text(plan_name: str, max_height: int) -> str:
-    return _("⚙️ <b>Settings</b>\n\n"
-             "⚡ <b>Quick</b>: downloads immediately.\n"
-             "🎚 <b>Ask</b>: shows a card so you pick the quality.")
+    return _(
+        "⚙️ <b>Settings</b>\n\n"
+        "⚡ <b>Quick</b>: downloads immediately.\n"
+        "🎚 <b>Ask</b>: shows a card so you pick the quality."
+    )
 
 
 def quality_picker_text() -> str:
@@ -393,12 +440,16 @@ def language_text() -> str:
 
 # --------------------------------------------------------------------------- private bot
 
+
 def private_bot(brand: str, user_id: int) -> str:
-    return _f("🔒 <b>{brand}</b> is a private bot.\n\n"
-              "Only its owner (and people they add) can use it. If you know the owner, send them your user id:\n"
-              "<code>{id}</code>\n\n"
-              "Want your own? {brand} is free and open source: you can run a copy for yourself.",
-              brand=esc(brand), id=user_id)
+    return _f(
+        "🔒 <b>{brand}</b> is a private bot.\n\n"
+        "Only its owner (and people they add) can use it. If you know the owner, send them your user id:\n"
+        "<code>{id}</code>\n\n"
+        "Want your own? {brand} is free and open source: you can run a copy for yourself.",
+        brand=esc(brand),
+        id=user_id,
+    )
 
 
 def no_access() -> str:
@@ -408,14 +459,26 @@ def no_access() -> str:
 def granted_text(until: int, brand: str = "") -> str:
     if not until or is_forever(until):
         return _f("✅ You can now use <b>{brand}</b>! Send me a link and I'll fetch it for you.", brand=esc(brand))
-    return _f("✅ You can now use <b>{brand}</b> until <b>{date}</b>! Send me a link and I'll fetch it for you.",
-              brand=esc(brand), date=fmt_date(until))
+    return _f(
+        "✅ You can now use <b>{brand}</b> until <b>{date}</b>! Send me a link and I'll fetch it for you.",
+        brand=esc(brand),
+        date=fmt_date(until),
+    )
 
 
 # --------------------------------------------------------------------------- owner (English only)
 
-def admin_panel(stats: dict, ytdlp_version: str, cookies_summary: str, running: int, waiting: int,
-                slots: int, user_jobs: int, uptime: str) -> str:
+
+def admin_panel(
+    stats: dict,
+    ytdlp_version: str,
+    cookies_summary: str,
+    running: int,
+    waiting: int,
+    slots: int,
+    user_jobs: int,
+    uptime: str,
+) -> str:
     return (
         "🛠 <b>Status</b>\n\n"
         f"👥 People with access: <b>{stats.get('users_granted', 0)}</b> besides you (/users) "

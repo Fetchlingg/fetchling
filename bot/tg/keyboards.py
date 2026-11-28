@@ -23,19 +23,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable
 
-from pyrogram.types import InlineKeyboardButton as Btn, InlineKeyboardMarkup as Markup
+from pyrogram.types import InlineKeyboardButton as Btn
+from pyrogram.types import InlineKeyboardMarkup as Markup
 
 from . import texts
 from .i18n import LANG_NAMES, _, _f
 from .util import fmt_size, trim
 
 AUDIO_FORMATS = ("m4a", "mp3", "opus", "flac")
-CODECS = ("", "av1", "vp9")                     # "" = H.264, plays everywhere
-AUDIO_LANGS = ("", "en", "nl", "de", "fr", "es", "it", "pt", "ja")   # "" = the original
+CODECS = ("", "av1", "vp9")  # "" = H.264, plays everywhere
+AUDIO_LANGS = ("", "en", "nl", "de", "fr", "es", "it", "pt", "ja")  # "" = the original
 SUB_LANGS = ("", "en", "nl", "en+nl", "orig", "en+orig")
 QUALITY_STEPS = (0, 2160, 1440, 1080, 720, 480, 360)
-PICK_PAGE = 8          # tracks per page in the playlist track picker
-HISTORY_PAGE = 8       # entries per page in /history
+PICK_PAGE = 8  # tracks per page in the playlist track picker
+HISTORY_PAGE = 8  # entries per page in /history
 
 
 def height_label(h: int) -> str:
@@ -61,24 +62,29 @@ def menu_row() -> list[Btn]:
 
 
 def start_kb() -> Markup:
-    return Markup([[Btn(_("🧰 Tools"), callback_data="ui:home"), Btn(_("❓ Help"), callback_data="help")],
-                   [Btn(_("⚙️ Settings"), callback_data="st:open"), Btn(_("🕘 History"), callback_data="hp:0")],
-                   [Btn(_("🔔 Following"), callback_data="sl")]])
+    return Markup(
+        [
+            [Btn(_("🧰 Tools"), callback_data="ui:home"), Btn(_("❓ Help"), callback_data="help")],
+            [Btn(_("⚙️ Settings"), callback_data="st:open"), Btn(_("🕘 History"), callback_data="hp:0")],
+            [Btn(_("🔔 Following"), callback_data="sl")],
+        ]
+    )
 
 
 def cancel_kb(job_id: str) -> Markup:
     return Markup([[Btn(_("✖ Cancel"), callback_data=f"c:{job_id}")]])
 
 
-def delivered_kb(sid: str, *, lyrics: bool = False, chapters: bool = False, transcript: bool = False,
-                 share_url: str = '') -> Markup:
+def delivered_kb(
+    sid: str, *, lyrics: bool = False, chapters: bool = False, transcript: bool = False, share_url: str = ""
+) -> Markup:
     """Under a delivered file: the two things people want most, everything else behind ➕ More."""
     rows = [[Btn(_("🎵 Audio"), callback_data=f"a:{sid}"), Btn(_("🎚 Quality"), callback_data=f"q:{sid}")]]
     if lyrics:
         rows.append([Btn(_("📝 Lyrics"), callback_data=f"ly:{sid}")])
     more = [Btn(_("➕ More"), callback_data=f"mo:{sid}")]
     if share_url:
-        more.append(Btn(_('↗️ Share'), switch_inline_query=share_url))
+        more.append(Btn(_("↗️ Share"), switch_inline_query=share_url))
     rows.append(more)
     return Markup(rows)
 
@@ -87,8 +93,9 @@ def more_kb(sid: str, *, chapters: bool = False, transcript: bool = False, video
     rows = [[Btn(_("✂️ Clip"), callback_data=f"k:{sid}"), Btn(_("🎧 Identify song"), callback_data=f"id:{sid}")]]
     feature_rows(rows, sid, chapters, transcript)
     if video:
-        rows.append([Btn(_("🔗 Stream link"), callback_data=f"ln:{sid}"),
-                     Btn(_("📋 All formats"), callback_data=f"fl:{sid}:0")])
+        rows.append(
+            [Btn(_("🔗 Stream link"), callback_data=f"ln:{sid}"), Btn(_("📋 All formats"), callback_data=f"fl:{sid}:0")]
+        )
     rows.append([Btn(_("« Back"), callback_data=f"b:{sid}")])
     return Markup(rows)
 
@@ -118,23 +125,31 @@ def formats_kb(sid: str, page: int, pages: int) -> Markup:
 def feature_rows(rows, sid, chapters=False, transcript=False):
     buttons = []
     if chapters:
-        buttons.append(Btn(_('📑 Chapters'), callback_data=f'ch:{sid}:0'))
+        buttons.append(Btn(_("📑 Chapters"), callback_data=f"ch:{sid}:0"))
     if transcript:
-        buttons.append(Btn(_('📜 Transcript'), callback_data=f'tr:{sid}'))
+        buttons.append(Btn(_("📜 Transcript"), callback_data=f"tr:{sid}"))
     if buttons:
         rows.append(buttons)
 
 
 def chapters_kb(sid, chapters, page=0):
     from .util import fmt_duration
+
     pages = max(1, (len(chapters) + PICK_PAGE - 1) // PICK_PAGE)
     page = max(0, min(page, pages - 1))
-    rows = [[Btn(f'{fmt_duration(c.start) or "0:00"} · {trim(c.title, 42)}', callback_data=f'ct:{sid}:{i}')]
-            for i, c in enumerate(chapters) if page * PICK_PAGE <= i < (page + 1) * PICK_PAGE]
+    rows = [
+        [Btn(f"{fmt_duration(c.start) or '0:00'} · {trim(c.title, 42)}", callback_data=f"ct:{sid}:{i}")]
+        for i, c in enumerate(chapters)
+        if page * PICK_PAGE <= i < (page + 1) * PICK_PAGE
+    ]
     if pages > 1:
-        rows.append([Btn('«', callback_data=f'ch:{sid}:{max(0,page-1)}'),
-                     Btn(f'{page+1}/{pages}', callback_data=f'ch:{sid}:{min(pages-1,page+1)}')])
-    rows.append([Btn(_('🎵 Split into tracks'), callback_data=f'cs:{sid}')])
+        rows.append(
+            [
+                Btn("«", callback_data=f"ch:{sid}:{max(0, page - 1)}"),
+                Btn(f"{page + 1}/{pages}", callback_data=f"ch:{sid}:{min(pages - 1, page + 1)}"),
+            ]
+        )
+    rows.append([Btn(_("🎵 Split into tracks"), callback_data=f"cs:{sid}")])
     rows.append(close_row())
     return Markup(rows)
 
@@ -149,12 +164,12 @@ def retry_failed_kb(sid: str, n: int) -> Markup:
 
 @dataclass
 class QualityOption:
-    height: int                 # requested resolution token (0 = best); the exact source resolution
+    height: int  # requested resolution token (0 = best); the exact source resolution
     cached: bool = False
     locked: bool = False
-    size: int | None = None     # approx bytes
-    current: bool = False       # the quality of the file this grid is attached to
-    label: int = 0              # standard label shown on the button (1080 for a 1212px source); 0 = use height
+    size: int | None = None  # approx bytes
+    current: bool = False  # the quality of the file this grid is attached to
+    label: int = 0  # standard label shown on the button (1080 for a 1212px source); 0 = use height
 
 
 def quality_label(opt: QualityOption) -> str:
@@ -165,20 +180,35 @@ def quality_label(opt: QualityOption) -> str:
     return prefix + label
 
 
-def quality_kb(sid: str, options: Iterable[QualityOption], *, audio_cached: dict[str, bool] | None = None,
-               back: bool = False, with_audio: bool = True, chapters: bool = False,
-               transcript: bool = False, audio_langs: list[dict] | None = None, alang: str = "") -> Markup:
+def quality_kb(
+    sid: str,
+    options: Iterable[QualityOption],
+    *,
+    audio_cached: dict[str, bool] | None = None,
+    back: bool = False,
+    with_audio: bool = True,
+    chapters: bool = False,
+    transcript: bool = False,
+    audio_langs: list[dict] | None = None,
+    alang: str = "",
+) -> Markup:
     audio_cached = audio_cached or {}
     rows = _rows([Btn(quality_label(o), callback_data=f"v:{sid}:{o.height}") for o in options], 2)
-    if audio_langs:   # the video has dubbed tracks: choose one, or keep them all in one MKV
+    if audio_langs:  # the video has dubbed tracks: choose one, or keep them all in one MKV
         cur = next((a["name"] for a in audio_langs if a["code"] == alang), None) or _("Original")
-        rows.append([Btn(_f("🗣 Audio: {name}", name=cur), callback_data=f"al:{sid}"),
-                     Btn(_("🎞 All tracks (MKV)"), callback_data=f"mk:{sid}")])
+        rows.append(
+            [
+                Btn(_f("🗣 Audio: {name}", name=cur), callback_data=f"al:{sid}"),
+                Btn(_("🎞 All tracks (MKV)"), callback_data=f"mk:{sid}"),
+            ]
+        )
     if with_audio:
-        rows.append([
-            Btn(("⚡ " if audio_cached.get(f) else "") + f"🎵 {f.upper()}", callback_data=f"m:{sid}:{f}")
-            for f in ("m4a", "mp3")
-        ])
+        rows.append(
+            [
+                Btn(("⚡ " if audio_cached.get(f) else "") + f"🎵 {f.upper()}", callback_data=f"m:{sid}:{f}")
+                for f in ("m4a", "mp3")
+            ]
+        )
     feature_rows(rows, sid, chapters, transcript)
     rows.append([Btn(_("« Back"), callback_data=f"b:{sid}")] if back else close_row())
     return Markup(rows)
@@ -186,14 +216,19 @@ def quality_kb(sid: str, options: Iterable[QualityOption], *, audio_cached: dict
 
 # --------------------------------------------------------------------------- playlists
 
+
 def playlist_kb(sid: str, count: int, limit: int, *, audio_only: bool = False, can_follow: bool = True) -> Markup:
     n_all = min(count, limit) if limit > 0 else count
     rows: list[list[Btn]] = []
     if audio_only:
         rows.append([Btn(_f("🎵 All as audio ({n})", n=n_all), callback_data=f"pl:{sid}:a")])
     else:
-        rows.append([Btn(_f("🎬 All as video ({n})", n=n_all), callback_data=f"pl:{sid}:v"),
-                     Btn(_f("🎵 All as audio ({n})", n=n_all), callback_data=f"pl:{sid}:a")])
+        rows.append(
+            [
+                Btn(_f("🎬 All as video ({n})", n=n_all), callback_data=f"pl:{sid}:v"),
+                Btn(_f("🎵 All as audio ({n})", n=n_all), callback_data=f"pl:{sid}:a"),
+            ]
+        )
     rows.append([Btn(_("☑️ Select tracks"), callback_data=f"ps:{sid}:0")])
     if can_follow:
         rows.append([Btn(_("🔔 Follow for new uploads"), callback_data=f"pf:{sid}")])
@@ -201,8 +236,9 @@ def playlist_kb(sid: str, count: int, limit: int, *, audio_only: bool = False, c
     return Markup(rows)
 
 
-def playlist_pick_kb(sid: str, titles: list[str], selected: set[int], page: int, *, audio_only: bool,
-                     limit: int) -> Markup:
+def playlist_pick_kb(
+    sid: str, titles: list[str], selected: set[int], page: int, *, audio_only: bool, limit: int
+) -> Markup:
     pages = max(1, -(-len(titles) // PICK_PAGE))
     page = max(0, min(page, pages - 1))
     start = page * PICK_PAGE
@@ -218,8 +254,9 @@ def playlist_pick_kb(sid: str, titles: list[str], selected: set[int], page: int,
         if page < pages - 1:
             nav.append(Btn("»", callback_data=f"ps:{sid}:{page + 1}"))
         rows.append(nav)
-    rows.append([Btn(_("Select all"), callback_data=f"pa:{sid}:all"),
-                 Btn(_("Select none"), callback_data=f"pa:{sid}:none")])
+    rows.append(
+        [Btn(_("Select all"), callback_data=f"pa:{sid}:all"), Btn(_("Select none"), callback_data=f"pa:{sid}:none")]
+    )
     n = len(selected)
     if limit > 0:
         n = min(n, limit)
@@ -239,18 +276,28 @@ def follow_kind_kb(sid: str, audio_only: bool) -> Markup:
 
 
 def search_kb(sid: str, results: list[dict]) -> Markup:
-    rows = [[Btn(texts.search_button(r.get("title") or _("Untitled"), r.get("duration")),
-                 callback_data=f"s:{sid}:{i}")] for i, r in enumerate(results)]
+    rows = [
+        [Btn(texts.search_button(r.get("title") or _("Untitled"), r.get("duration")), callback_data=f"s:{sid}:{i}")]
+        for i, r in enumerate(results)
+    ]
     rows.append(close_row())
     return Markup(rows)
 
 
 # --------------------------------------------------------------------------- history
 
+
 def history_kb(rows_in: list[dict], offset: int, total: int) -> Markup:
     icon = {"audio": "🎵", "video": "🎬", "photo": "🖼"}
-    rows = [[Btn(f"{icon.get(r.get('kind') or '', '📄')} {trim(r.get('title') or _('Untitled'), 50)}",
-                 callback_data=f"h:{r['id']}")] for r in rows_in]
+    rows = [
+        [
+            Btn(
+                f"{icon.get(r.get('kind') or '', '📄')} {trim(r.get('title') or _('Untitled'), 50)}",
+                callback_data=f"h:{r['id']}",
+            )
+        ]
+        for r in rows_in
+    ]
     nav = []
     if offset > 0:
         nav.append(Btn(_("« Newer"), callback_data=f"hp:{max(0, offset - HISTORY_PAGE)}"))
@@ -270,18 +317,28 @@ def history_clear_kb() -> Markup:
 
 # --------------------------------------------------------------------------- subscriptions
 
+
 def subs_kb(subs: list[dict]) -> Markup:
-    rows = [[Btn(_f("✖ Unfollow: {title}", title=trim(s.get("title") or s.get("feed_url") or "?", 40)),
-                 callback_data=f"su:{s['id']}")] for s in subs]
+    rows = [
+        [
+            Btn(
+                _f("✖ Unfollow: {title}", title=trim(s.get("title") or s.get("feed_url") or "?", 40)),
+                callback_data=f"su:{s['id']}",
+            )
+        ]
+        for s in subs
+    ]
     rows.append(menu_row())
     return Markup(rows)
 
 
 # --------------------------------------------------------------------------- settings
 
+
 def _target_name(code: str) -> str:
     """'en' -> 'English': the translate-to button shows a language name, never a bare code."""
     from ..translation import LANGUAGES
+
     return LANGUAGES.get(code, code)
 
 
@@ -295,6 +352,7 @@ def codec_label(code: str) -> str:
 
 def audio_lang_label(code: str) -> str:
     from ..formats import language_name
+
     return _("Original") if not code else language_name(code)
 
 
@@ -302,6 +360,7 @@ def sub_langs_label(value: str) -> str:
     if not value:
         return _("English + original")
     from ..formats import language_name
+
     return " + ".join(_("original") if p == "orig" else language_name(p) for p in value.split("+"))
 
 
@@ -312,31 +371,56 @@ def settings_kb(s: Any, effective_quality: int, lang: str = "en", languages: tup
     rows = [
         [Btn(_f("Mode: {mode}", mode=mode), callback_data="st:mode")],
         [Btn(_f("🎞 Quality: {quality}", quality=height_label(effective_quality)), callback_data="st:q")],
-        [Btn(_f("🎵 Audio format: {fmt}", fmt=s.audio.upper()), callback_data="st:af"),
-         Btn(_f("📄 Send as file: {state}", state=_onoff(s.doc)), callback_data="st:doc")],
+        [
+            Btn(_f("🎵 Audio format: {fmt}", fmt=s.audio.upper()), callback_data="st:af"),
+            Btn(_f("📄 Send as file: {state}", state=_onoff(s.doc)), callback_data="st:doc"),
+        ],
         [Btn(_f("💬 Subtitles: {state}", state=_onoff(s.subs)), callback_data="st:subs")],
     ]
     if len(languages) > 1:
         rows.append([Btn(_f("🌐 Language: {name}", name=LANG_NAMES.get(lang, lang)), callback_data="st:lang")])
     rows.append([Btn(_f("🧪 Advanced: {state}", state=_onoff(adv)), callback_data="st:adv")])
     if adv:
-        rows.append([Btn(_f("🚫 SponsorBlock: {state}", state=_onoff(s.sb)), callback_data="st:sb"),
-                     Btn(_f("⌨️ Keyboard: {state}", state=_onoff(getattr(s, "keyboard", True))),
-                         callback_data="st:keyboard")])
+        rows.append(
+            [
+                Btn(_f("🚫 SponsorBlock: {state}", state=_onoff(s.sb)), callback_data="st:sb"),
+                Btn(_f("⌨️ Keyboard: {state}", state=_onoff(getattr(s, "keyboard", True))), callback_data="st:keyboard"),
+            ]
+        )
         rows.append([Btn(_f("🎞 Codec: {codec}", codec=codec_label(getattr(s, "codec", ""))), callback_data="st:codec")])
-        rows.append([Btn(_f("🗣 Audio language: {name}", name=audio_lang_label(getattr(s, "audio_lang", ""))),
-                         callback_data="st:alang")])
-        rows.append([Btn(_f("💬 Subtitle languages: {name}", name=sub_langs_label(getattr(s, "sub_langs", ""))),
-                         callback_data="st:slang")])
-        rows.append([Btn(_f("🌐 Translate to: {language}",
-                            language=_target_name(getattr(s, "translate_to", "") or lang)), callback_data="st:target")])
+        rows.append(
+            [
+                Btn(
+                    _f("🗣 Audio language: {name}", name=audio_lang_label(getattr(s, "audio_lang", ""))),
+                    callback_data="st:alang",
+                )
+            ]
+        )
+        rows.append(
+            [
+                Btn(
+                    _f("💬 Subtitle languages: {name}", name=sub_langs_label(getattr(s, "sub_langs", ""))),
+                    callback_data="st:slang",
+                )
+            ]
+        )
+        rows.append(
+            [
+                Btn(
+                    _f("🌐 Translate to: {language}", language=_target_name(getattr(s, "translate_to", "") or lang)),
+                    callback_data="st:target",
+                )
+            ]
+        )
     rows.append(menu_row())
     return Markup(rows)
 
 
 def language_kb(current: str, languages: tuple[str, ...]) -> Markup:
-    rows = [[Btn(("✓ " if code == current else "") + LANG_NAMES.get(code, code), callback_data=f"st:setl:{code}")]
-            for code in languages]
+    rows = [
+        [Btn(("✓ " if code == current else "") + LANG_NAMES.get(code, code), callback_data=f"st:setl:{code}")]
+        for code in languages
+    ]
     rows.append([Btn(_("« Back"), callback_data="st:open")])
     return Markup(rows)
 
@@ -355,10 +439,15 @@ def quality_picker_kb(selected: int, max_height: int) -> Markup:
 
 # --------------------------------------------------------------------------- owner (English only)
 
+
 def admin_kb() -> Markup:
     return Markup([[Btn("🔄 Refresh", callback_data="adm:r")]])
 
 
 def all_callback_data(markup: Markup) -> list[str]:
-    return [b.callback_data if isinstance(b.callback_data, str) else b.callback_data.decode()
-            for row in markup.inline_keyboard for b in row if b.callback_data is not None]
+    return [
+        b.callback_data if isinstance(b.callback_data, str) else b.callback_data.decode()
+        for row in markup.inline_keyboard
+        for b in row
+        if b.callback_data is not None
+    ]

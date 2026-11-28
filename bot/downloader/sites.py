@@ -18,6 +18,7 @@ def _chrome_impersonate_target():
     try:
         import curl_cffi  # noqa: F401
         from yt_dlp.networking.impersonate import ImpersonateTarget
+
         return ImpersonateTarget.from_str("chrome")
     except Exception:  # noqa: BLE001
         return None

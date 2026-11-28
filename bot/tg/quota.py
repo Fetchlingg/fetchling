@@ -51,4 +51,5 @@ def quota_serialized(fn):
     async def wrapped(self, req, *args, **kwargs):
         async with self.quota_guard(req.user):
             return await fn(self, req, *args, **kwargs)
+
     return wrapped

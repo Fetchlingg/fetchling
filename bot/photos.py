@@ -32,27 +32,26 @@ from typing import Any
 from urllib.parse import urlparse
 
 from . import mirrors, provider_stats
-from .downloader import _X_MIRRORS, _is_reddit_host, _twimg, _is_youtube_host, guard_url, x_status_id
+from .downloader import _X_MIRRORS, _is_youtube_host, _twimg, guard_url, x_status_id
 from .errors import UserFacingError
 
 log = logging.getLogger(__name__)
 
-MAX_ITEMS = 40                      # 4 albums of 10
+MAX_ITEMS = 40  # 4 albums of 10
 PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".avif", ".bmp"}
-CONVERT_EXTS = {".webp", ".heic", ".heif", ".avif", ".bmp"}   # Telegram photos: send these as JPEG
+CONVERT_EXTS = {".webp", ".heic", ".heif", ".avif", ".bmp"}  # Telegram photos: send these as JPEG
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm"}
 ANIM_EXTS = {".gif"}
 TRY_CODES = ("unsupported", "not_found", "generic", "login_required", "rate_limited", "bot_check")
 GALLERY_DL_TIMEOUT = 150
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-      "Chrome/130.0.0.0 Safari/537.36")
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
 
 @dataclass
 class Album:
-    key: str                                   # cache key, "photos:<site>:<id>"
+    key: str  # cache key, "photos:<site>:<id>"
     title: str
-    items: list[tuple[Path, str]] = field(default_factory=list)   # (file, "photo" | "video" | "animation")
+    items: list[tuple[Path, str]] = field(default_factory=list)  # (file, "photo" | "video" | "animation")
 
     complete: bool = True
 
@@ -68,8 +67,12 @@ def worth_trying(code: str, url: str) -> bool:
 
 def site_of(url: str) -> str:
     host = (urlparse(url).hostname or "").lower()
-    for name, roots in (("x", ("x.com", "twitter.com")), ("instagram", ("instagram.com",)),
-                        ("tiktok", ("tiktok.com",)), ("reddit", ("reddit.com", "redd.it"))):
+    for name, roots in (
+        ("x", ("x.com", "twitter.com")),
+        ("instagram", ("instagram.com",)),
+        ("tiktok", ("tiktok.com",)),
+        ("reddit", ("reddit.com", "redd.it")),
+    ):
         if any(host == r or host.endswith("." + r) for r in roots):
             return name
     return host.removeprefix("www.") or "web"
@@ -108,27 +111,44 @@ def _title(*parts: Any) -> str:
 
 # ----------------------------------------------------------------------------- source parsers (pure, tested)
 
+
 def x_photo_items(data: dict) -> tuple[str, list[tuple[str, str]]]:
     """fxtwitter JSON -> (title, [(url, kind)]) for every photo / video / gif of the post, in order."""
     t = (data or {}).get("tweet") or {}
     if not t and isinstance((data or {}).get("media_extended"), list):
-        t = {"text": data.get("text"), "author": {"name": data.get("user_name")},
-             "media": {"all": [{**m, "type": "photo" if m.get("type") == "image" else m.get("type")}
-                               for m in data["media_extended"] if isinstance(m, dict)]}}
+        t = {
+            "text": data.get("text"),
+            "author": {"name": data.get("user_name")},
+            "media": {
+                "all": [
+                    {**m, "type": "photo" if m.get("type") == "image" else m.get("type")}
+                    for m in data["media_extended"]
+                    if isinstance(m, dict)
+                ]
+            },
+        }
     author = t.get("author") or {}
     title = " - ".join(x for x in (author.get("name"), _title(t.get("text"))) if x)
     out: list[tuple[str, str]] = []
-    for m in ((t.get("media") or {}).get("all") or []):
+    for m in (t.get("media") or {}).get("all") or []:
         if not isinstance(m, dict):
             continue
         u, typ = m.get("url"), m.get("type")
         if typ == "photo" and _twimg(u):
             # pbs.twimg.com/media/ID.jpg -> the original size
-            out.append((re.sub(r"(\.(?:jpe?g|png|webp))(?:\?.*)?$", r"\1?name=orig", u)
-                        if "/media/" in u else u, "photo"))
+            out.append(
+                (re.sub(r"(\.(?:jpe?g|png|webp))(?:\?.*)?$", r"\1?name=orig", u) if "/media/" in u else u, "photo")
+            )
         elif typ in ("video", "gif"):
-            best = max((f for f in (m.get("formats") or []) if isinstance(f, dict) and f.get("container") == "mp4"
-                        and _twimg(f.get("url"))), key=lambda f: f.get("bitrate") or 0, default=None)
+            best = max(
+                (
+                    f
+                    for f in (m.get("formats") or [])
+                    if isinstance(f, dict) and f.get("container") == "mp4" and _twimg(f.get("url"))
+                ),
+                key=lambda f: f.get("bitrate") or 0,
+                default=None,
+            )
             vu = best["url"] if best else u
             if _twimg(vu) and ".m3u8" not in vu:
                 out.append((vu, "video"))
@@ -155,7 +175,7 @@ def reddit_items(post: dict) -> tuple[str, list[tuple[str, str]]]:
             ext = {"image/png": "png", "image/gif": "gif", "image/webp": "webp"}.get(meta.get("m") or "", "jpg")
             out.append((f"https://i.redd.it/{mid}.{ext}", "animation" if ext == "gif" else "photo"))
         return title, out
-    u = (post.get("url_overridden_by_dest") or post.get("url") or "")
+    u = post.get("url_overridden_by_dest") or post.get("url") or ""
     host = (urlparse(u).hostname or "").lower()
     if host in ("i.redd.it", "i.imgur.com") and re.search(r"\.(jpe?g|png|webp|gif)$", u, re.I):
         out.append((u, "animation" if u.lower().endswith(".gif") else "photo"))
@@ -169,8 +189,9 @@ def reddit_items(post: dict) -> tuple[str, list[tuple[str, str]]]:
 def instagram_embed_items(html: str) -> tuple[str, list[tuple[str, str]]]:
     """Instagram's public embed page -> (caption, [(first image url, "photo")])."""
     out = []
-    m = re.search(r'class="EmbeddedMediaImage"[^>]*?src="([^"]+)"', html) or \
-        re.search(r'<img[^>]+class="EmbeddedMediaImage"[^>]*?src="([^"]+)"', html)
+    m = re.search(r'class="EmbeddedMediaImage"[^>]*?src="([^"]+)"', html) or re.search(
+        r'<img[^>]+class="EmbeddedMediaImage"[^>]*?src="([^"]+)"', html
+    )
     if m:
         out.append((m.group(1).replace("&amp;", "&"), "photo"))
     cap = re.search(r'class="Caption"[^>]*>(.*?)</div>', html, re.S)
@@ -182,6 +203,7 @@ def instagram_embed_items(html: str) -> tuple[str, list[tuple[str, str]]]:
 
 
 # ----------------------------------------------------------------------------- fetcher
+
 
 class IncompleteAlbum(OSError):
     """An item in a discovered album could not be downloaded."""
@@ -199,8 +221,9 @@ def _dir_bytes(folder: Path) -> int:
 
 
 class PhotoFetcher:
-    def __init__(self, cookies: Any, ffmpeg: str = "ffmpeg", *, use_mirrors: bool = True, cobalt=None,
-                 job_cap_bytes: int = 0) -> None:
+    def __init__(
+        self, cookies: Any, ffmpeg: str = "ffmpeg", *, use_mirrors: bool = True, cobalt=None, job_cap_bytes: int = 0
+    ) -> None:
         self.cookies = cookies
         self.job_cap_bytes = max(0, int(job_cap_bytes or 0))  # all files of one album together (0 = no cap)
         self.ffmpeg = ffmpeg
@@ -209,22 +232,26 @@ class PhotoFetcher:
 
     async def fetch(self, url: str, job_dir: Path, *, max_bytes: int, cancel: threading.Event) -> Album | None:
         return await asyncio.get_running_loop().run_in_executor(
-            None, self.fetch_sync, url, Path(job_dir), max_bytes, cancel)
+            None, self.fetch_sync, url, Path(job_dir), max_bytes, cancel
+        )
 
     # -- http
     @staticmethod
     def _session(cookies: list | None = None) -> Any:
         try:
             from curl_cffi import requests as cr
+
             s = cr.Session(impersonate="chrome")
         except Exception:  # noqa: BLE001
             import requests as cr  # type: ignore  # pragma: no cover - curl_cffi is a dependency of yt-dlp[curl-cffi]
+
             s = cr.Session()
             s.headers["User-Agent"] = UA
         from .netguard import download_proxy
-        if download_proxy():   # the owner's PROXY: media hosts never see this server's own address
+
+        if download_proxy():  # the owner's PROXY: media hosts never see this server's own address
             s.proxies = {"http": download_proxy(), "https": download_proxy()}
-        s.fl_cookies = list(cookies or [])   # sent by hand per request: see _cookie_header
+        s.fl_cookies = list(cookies or [])  # sent by hand per request: see _cookie_header
         return s
 
     @staticmethod
@@ -255,19 +282,24 @@ class PhotoFetcher:
         if not path:
             return []
         import http.cookiejar
+
         jar = http.cookiejar.MozillaCookieJar(str(path))
         try:
             jar.load(ignore_discard=True, ignore_expires=True)
         except (OSError, http.cookiejar.LoadError):
             return []
         now = time.time()
-        return [c for c in jar if (c.domain.lstrip(".") == domain or c.domain.lstrip(".").endswith("." + domain))
-                and not (c.expires and c.expires < now)]
+        return [
+            c
+            for c in jar
+            if (c.domain.lstrip(".") == domain or c.domain.lstrip(".").endswith("." + domain))
+            and not (c.expires and c.expires < now)
+        ]
 
     def _get_json(self, sess: Any, url: str) -> Any:
         guard_url(url)
         hdr = self._cookie_header(sess, url)
-        r = sess.get(url, timeout=20, allow_redirects=False, headers=hdr)   # a redirect would carry cookies off
+        r = sess.get(url, timeout=20, allow_redirects=False, headers=hdr)  # a redirect would carry cookies off
         if r.status_code == 429:  # brief throttling (Reddit): one more try after a pause
             time.sleep(4)
             r = sess.get(url, timeout=20, allow_redirects=False, headers=hdr)
@@ -279,21 +311,34 @@ class PhotoFetcher:
         r = None
         for _hop in range(6):  # follow redirects ourselves so every hop passes the network guard
             guard_url(url)
-            r = sess.get(url, timeout=60, stream=True, allow_redirects=False,
-                         headers={"Referer": "https://" + (urlparse(url).hostname or "")})
+            r = sess.get(
+                url,
+                timeout=60,
+                stream=True,
+                allow_redirects=False,
+                headers={"Referer": "https://" + (urlparse(url).hostname or "")},
+            )
             loc = r.headers.get("Location") if 300 <= r.status_code < 400 else None
             if not loc:
                 break
             r.close()
             from urllib.parse import urljoin
+
             url = urljoin(url, loc)
         try:
             if r.status_code != 200:
                 log.info("photos: HTTP %s for %s", r.status_code, url[:120])
                 return None
             ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif",
-                   "image/heic": ".heic", "image/avif": ".avif", "video/mp4": ".mp4"}.get(ctype)
+            ext = {
+                "image/jpeg": ".jpg",
+                "image/png": ".png",
+                "image/webp": ".webp",
+                "image/gif": ".gif",
+                "image/heic": ".heic",
+                "image/avif": ".avif",
+                "video/mp4": ".mp4",
+            }.get(ctype)
             if ext is None:
                 m = re.search(r"\.(jpe?g|png|webp|gif|mp4|heic|avif)(?:$|\?)", urlparse(url).path + "?", re.I)
                 ext = "." + m.group(1).lower().replace("jpeg", "jpg") if m else ".jpg"
@@ -314,10 +359,11 @@ class PhotoFetcher:
         finally:
             r.close()
 
-    def _download_all(self, sess: Any, items: list[tuple[str, str]], job_dir: Path, max_bytes: int,
-                      cancel: threading.Event) -> list[tuple[Path, str]]:
+    def _download_all(
+        self, sess: Any, items: list[tuple[str, str]], job_dir: Path, max_bytes: int, cancel: threading.Event
+    ) -> list[tuple[Path, str]]:
         out = []
-        left = self.job_cap_bytes - _dir_bytes(job_dir)   # the whole job folder counts, earlier tries included
+        left = self.job_cap_bytes - _dir_bytes(job_dir)  # the whole job folder counts, earlier tries included
         for i, (u, kind) in enumerate(items[:MAX_ITEMS], 1):
             if cancel.is_set():
                 raise UserFacingError("cancelled", "cancelled by user")
@@ -356,22 +402,30 @@ class PhotoFetcher:
                 continue
             provider_stats.record(urlparse(api).hostname, "lookup", bool(items), started)
             if items:
-                return Album(f"photos:x:{tid}", title or f"X post {tid}",
-                             self._download_all(sess, items, job_dir, max_bytes, cancel))
+                return Album(
+                    f"photos:x:{tid}",
+                    title or f"X post {tid}",
+                    self._download_all(sess, items, job_dir, max_bytes, cancel),
+                )
         return None
 
     def _from_reddit(self, url: str, job_dir: Path, max_bytes: int, cancel: threading.Event) -> Album | None:
         sess = self._session(self._cookie_dict(job_dir, "reddit.com"))
         try:
-            sess.get("https://old.reddit.com/", timeout=15, allow_redirects=False,
-                     headers=self._cookie_header(sess, "https://old.reddit.com/"))   # sets the session cookies reddit expects
+            sess.get(
+                "https://old.reddit.com/",
+                timeout=15,
+                allow_redirects=False,
+                headers=self._cookie_header(sess, "https://old.reddit.com/"),
+            )  # sets the session cookies reddit expects
         except Exception:  # noqa: BLE001
             pass
         final = url
         if "/s/" in urlparse(url).path:  # share link: follow it to the post, https only, each hop checked
             final = url if url.startswith("https://") else "https://" + url.split("://", 1)[-1]
             from urllib.parse import urljoin
-            hop = self._session()   # share-link hops can leave reddit.com: never send the cookies there
+
+            hop = self._session()  # share-link hops can leave reddit.com: never send the cookies there
             for _hop in range(6):
                 guard_url(final)
                 r = hop.get(final, timeout=20, allow_redirects=False)
@@ -382,8 +436,9 @@ class PhotoFetcher:
                 final = urljoin(final, loc)
                 if not final.startswith("https://"):
                     return None
-        m = re.search(r"/(?:comments|gallery)/([a-z0-9]{4,12})", final) or \
-            re.match(r"https?://redd\.it/([a-z0-9]{4,12})", final)
+        m = re.search(r"/(?:comments|gallery)/([a-z0-9]{4,12})", final) or re.match(
+            r"https?://redd\.it/([a-z0-9]{4,12})", final
+        )
         if not m:
             return None
         pid = m.group(1)
@@ -394,8 +449,11 @@ class PhotoFetcher:
         title, items = reddit_items(post)
         if not items:
             return None
-        return Album(f"photos:reddit:{pid}", title or f"Reddit post {pid}",
-                     self._download_all(self._session(), items, job_dir, max_bytes, cancel))  # media: no cookies
+        return Album(
+            f"photos:reddit:{pid}",
+            title or f"Reddit post {pid}",
+            self._download_all(self._session(), items, job_dir, max_bytes, cancel),
+        )  # media: no cookies
 
     def _from_instagram_embed(self, url: str, job_dir: Path, max_bytes: int, cancel: threading.Event) -> Album | None:
         m = re.search(r"/(?:p|reel|reels|tv)/([A-Za-z0-9_-]{5,40})", urlparse(url).path)
@@ -410,42 +468,75 @@ class PhotoFetcher:
         title, items = instagram_embed_items(r.text)
         if not items:
             return None
-        return Album(f"photos:instagram:{m.group(1)}", title or "Instagram post",
-                     self._download_all(sess, items, job_dir, max_bytes, cancel), complete=False)
+        return Album(
+            f"photos:instagram:{m.group(1)}",
+            title or "Instagram post",
+            self._download_all(sess, items, job_dir, max_bytes, cancel),
+            complete=False,
+        )
 
     def _from_instagram_mirror(self, url: str, job_dir: Path, max_bytes: int, cancel: threading.Event) -> Album | None:
         found = mirrors.instagram_album(url)
         if not found:
             return None
         code, title, items = found
-        return Album(f"photos:instagram:{code}", title or "Instagram post",
-                     self._download_all(self._session(), items[:MAX_ITEMS], job_dir, max_bytes, cancel))
+        return Album(
+            f"photos:instagram:{code}",
+            title or "Instagram post",
+            self._download_all(self._session(), items[:MAX_ITEMS], job_dir, max_bytes, cancel),
+        )
 
     def _from_gallery_dl(self, url: str, job_dir: Path, max_bytes: int, cancel: threading.Event) -> Album | None:
         out_dir = job_dir / "g"
         out_dir.mkdir(parents=True, exist_ok=True)
-        cmd = [sys.executable, "-m", "bot.gallery_dl_guarded", "--quiet", "--no-mtime", "--no-part", "--write-info-json",
-               "--range", f"1-{MAX_ITEMS}", "-D", str(out_dir),
-               "-o", "extractor.tiktok.audio=false", "-o", "extractor.tiktok.videos=true",
-               "-o", "extractor.instagram.videos=true", "-o", "extractor.reddit.videos=true"]
+        cmd = [
+            sys.executable,
+            "-m",
+            "bot.gallery_dl_guarded",
+            "--quiet",
+            "--no-mtime",
+            "--no-part",
+            "--write-info-json",
+            "--range",
+            f"1-{MAX_ITEMS}",
+            "-D",
+            str(out_dir),
+            "-o",
+            "extractor.tiktok.audio=false",
+            "-o",
+            "extractor.tiktok.videos=true",
+            "-o",
+            "extractor.instagram.videos=true",
+            "-o",
+            "extractor.reddit.videos=true",
+        ]
         if max_bytes:
             cmd += ["--filesize-max", f"{max(1, max_bytes // (1024 * 1024))}M"]
         cf = self.cookies.job_cookiefile(job_dir) if self.cookies else None
         if cf:
             cmd += ["--cookies", str(cf)]
         from .netguard import download_proxy
+
         cmd.append(url)
         deadline = time.monotonic() + GALLERY_DL_TIMEOUT
         timed_out = False
         with TemporaryFile(dir=job_dir) as stderr:
             try:
-                root = str(Path(__file__).resolve().parents[1])   # so the child can import bot.*
+                root = str(Path(__file__).resolve().parents[1])  # so the child can import bot.*
                 proxy = download_proxy() or ""
-                env = {**os.environ, "FETCHLING_PROXY": proxy,
-                       **({"HTTP_PROXY": proxy, "HTTPS_PROXY": proxy, "ALL_PROXY": proxy} if proxy else {}),
-                       "PYTHONPATH": os.pathsep.join(p for p in (root, os.environ.get("PYTHONPATH", "")) if p)}
-                proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=stderr, env=env,
-                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                env = {
+                    **os.environ,
+                    "FETCHLING_PROXY": proxy,
+                    **({"HTTP_PROXY": proxy, "HTTPS_PROXY": proxy, "ALL_PROXY": proxy} if proxy else {}),
+                    "PYTHONPATH": os.pathsep.join(p for p in (root, os.environ.get("PYTHONPATH", "")) if p),
+                }
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=stderr,
+                    env=env,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
             except OSError as e:
                 log.warning("photos: gallery-dl could not start: %s", e)
                 return None
@@ -467,8 +558,9 @@ class PhotoFetcher:
             size = stderr.seek(0, 2)
             stderr.seek(max(0, size - 600))
             err = stderr.read().decode("utf-8", "replace")
-        files = sorted((p for p in out_dir.rglob("*") if p.is_file() and kind_of(p)),
-                       key=lambda p: (p.stat().st_mtime_ns, p.name))  # --no-mtime: write order = post order
+        files = sorted(
+            (p for p in out_dir.rglob("*") if p.is_file() and kind_of(p)), key=lambda p: (p.stat().st_mtime_ns, p.name)
+        )  # --no-mtime: write order = post order
         if not files:
             if err.strip():
                 log.info("photos: gallery-dl found nothing on %s: %s", url, err.strip().replace("\n", " | ")[:400])
@@ -494,7 +586,8 @@ class PhotoFetcher:
         return Album(key, title or name or "Photos", [(p, kind_of(p) or "photo") for p in files])
 
     def _from_cobalt(self, url, job_dir, max_bytes, cancel):
-        from .cobalt import site_for, media_extension
+        from .cobalt import media_extension, site_for
+
         if not self.cobalt or not site_for(url):
             return None
         info = mirrors.cobalt_info(self.cobalt, url)
@@ -513,8 +606,9 @@ class PhotoFetcher:
                 ext = {"photo": "jpg", "video": "mp4", "gif": "gif"}.get(kind)
                 if not ext or total >= cap:
                     raise UserFacingError("too_large" if total >= cap else "unsupported", "cobalt album cap/type")
-                path = self.cobalt.download(item["url"], folder / f"{n:03d}.{ext}", site=site_for(url),
-                                            max_bytes=cap - total, cancel=cancel)
+                path = self.cobalt.download(
+                    item["url"], folder / f"{n:03d}.{ext}", site=site_for(url), max_bytes=cap - total, cancel=cancel
+                )
                 suffix = media_extension(path, kind)
                 if path.suffix != "." + suffix:
                     path = path.rename(path.with_suffix("." + suffix))
@@ -563,7 +657,9 @@ class PhotoFetcher:
             try:
                 album = src(url, job_dir, max_bytes, cancel)
                 if src != self._from_cobalt:
-                    provider_stats.record(src.__name__.removeprefix("_from_"), "lookup", bool(album and album.items), started)
+                    provider_stats.record(
+                        src.__name__.removeprefix("_from_"), "lookup", bool(album and album.items), started
+                    )
             except (IncompleteAlbum, mirrors.IncompleteInstagramAlbum) as e:
                 log.info("photos: incomplete post from %s for %s: %s", src.__name__, url, e)
                 if src != self._from_cobalt:
@@ -588,7 +684,7 @@ class PhotoFetcher:
                 continue  # configured full-carousel provider failed: never deliver a silent first-image result
             if album and album.items:
                 ready = []
-                for p, k in album.items:   # one at a time, checking the disk cap after each
+                for p, k in album.items:  # one at a time, checking the disk cap after each
                     ready.append(self._telegram_ready(p, k, job_dir))
                     if self.job_cap_bytes and _dir_bytes(job_dir) > self.job_cap_bytes:
                         raise UserFacingError("too_large", "album is over the disk cap")
@@ -606,30 +702,35 @@ class PhotoFetcher:
         if kind != "photo" or path.suffix.lower() not in CONVERT_EXTS:
             return path, kind
         dst = path.with_suffix(".jpg")
-        try:   # a JPEG can be larger than the source: keep 3x its size plus 64 MB free, or send it as a file
+        try:  # a JPEG can be larger than the source: keep 3x its size plus 64 MB free, or send it as a file
             if shutil.disk_usage(path.parent).free < 3 * path.stat().st_size + 64 * 1024 * 1024:
                 return path, "document"
         except OSError:
             return path, "document"
         cmd = [self.ffmpeg, "-y", "-v", "error", "-i", str(path), "-q:v", "2"]
         left = 0
-        if self.job_cap_bytes and job_dir is not None:   # never write past what is left of the job's disk cap
+        if self.job_cap_bytes and job_dir is not None:  # never write past what is left of the job's disk cap
             left = self.job_cap_bytes - _dir_bytes(job_dir)
             if left <= 0:
                 return path, "document"
             cmd += ["-fs", str(left)]
         try:
             from .downloader import harden_inputs
-            cp = subprocess.run(harden_inputs(cmd + [str(dst)]), capture_output=True, timeout=60,
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+            cp = subprocess.run(
+                harden_inputs(cmd + [str(dst)]),
+                capture_output=True,
+                timeout=60,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
         except (OSError, subprocess.TimeoutExpired):
             dst.unlink(missing_ok=True)
             return path, kind
         size = dst.stat().st_size if dst.exists() else 0
-        if cp.returncode == 0 and size > 0 and not (left and size >= left):   # reaching -fs = cut off
+        if cp.returncode == 0 and size > 0 and not (left and size >= left):  # reaching -fs = cut off
             path.unlink(missing_ok=True)
             return dst, kind
-        dst.unlink(missing_ok=True)   # a failed or cut-off conversion is never sent
+        dst.unlink(missing_ok=True)  # a failed or cut-off conversion is never sent
         return path, "document"
 
 

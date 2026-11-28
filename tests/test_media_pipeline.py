@@ -1,4 +1,5 @@
 """Download pipeline: albums and photos, cache, restarts, uploads, search (offline)."""
+
 import asyncio
 import gzip
 import sqlite3
@@ -21,7 +22,6 @@ from bot.tg.handlers_download import CUT_RANGE_RE, DownloadFlow
 from bot.tg.health import Health
 from bot.tg.i18n import use_lang
 from bot.tg.pipeline import Pipeline, Req
-
 
 INSTAGRAM_CODE = "ABCde_123"
 INSTAGRAM_REEL = f"https://www.instagram.com/reel/{INSTAGRAM_CODE}/"
@@ -61,16 +61,19 @@ def test_mirror_meta_tags():
     }
 
 
-@pytest.mark.parametrize(("url", "expected"), [
-    (INSTAGRAM_REEL, ("reel", INSTAGRAM_CODE)),
-    (f"https://instagram.com/example.user/reel/{INSTAGRAM_CODE}/?igsh=abc", ("reel", INSTAGRAM_CODE)),
-    (f"https://instagram.com/reels/{INSTAGRAM_CODE}", ("reel", INSTAGRAM_CODE)),
-    (f"https://instagram.com/p/{INSTAGRAM_CODE}/", ("p", INSTAGRAM_CODE)),
-    (f"https://instagram.com/tv/{INSTAGRAM_CODE}/", ("reel", INSTAGRAM_CODE)),
-    (f"https://instagram.com.example.org/reel/{INSTAGRAM_CODE}/", None),
-    (f"https://example.org/reel/{INSTAGRAM_CODE}/", None),
-    ("https://www.instagram.com/example.user/", None),
-])
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (INSTAGRAM_REEL, ("reel", INSTAGRAM_CODE)),
+        (f"https://instagram.com/example.user/reel/{INSTAGRAM_CODE}/?igsh=abc", ("reel", INSTAGRAM_CODE)),
+        (f"https://instagram.com/reels/{INSTAGRAM_CODE}", ("reel", INSTAGRAM_CODE)),
+        (f"https://instagram.com/p/{INSTAGRAM_CODE}/", ("p", INSTAGRAM_CODE)),
+        (f"https://instagram.com/tv/{INSTAGRAM_CODE}/", ("reel", INSTAGRAM_CODE)),
+        (f"https://instagram.com.example.org/reel/{INSTAGRAM_CODE}/", None),
+        (f"https://example.org/reel/{INSTAGRAM_CODE}/", None),
+        ("https://www.instagram.com/example.user/", None),
+    ],
+)
 def test_instagram_code(url, expected):
     assert mirrors.instagram_code(url) == expected
 
@@ -78,16 +81,18 @@ def test_instagram_code(url, expected):
 def test_instagram_video_uses_vxinstagram():
     preview = f"https://vxinstagram.com/reel/{INSTAGRAM_CODE}/"
     offload = f"https://vxinstagram.com/offload/{INSTAGRAM_CODE}/0.mp4"
-    http = FakeHttp({
-        preview: page(f"""
+    http = FakeHttp(
+        {
+            preview: page(f"""
             <meta property="og:video" content="{offload}">
             <meta property="og:video:width" content="1080">
             <meta property="og:video:height" content="1920">
             <meta property="og:title" content="Example User (@example)">
             <meta property="og:description" content="A &amp; B">
         """),
-        offload: redirect(INSTAGRAM_VIDEO),
-    })
+            offload: redirect(INSTAGRAM_VIDEO),
+        }
+    )
 
     info = mirrors.find_video(INSTAGRAM_REEL, http)
 
@@ -106,11 +111,13 @@ def test_instagram_video_falls_back_to_eeinstagram():
     ee = f"https://eeinstagram.com/reel/{INSTAGRAM_CODE}/"
     offload_path = f"/videos/{INSTAGRAM_CODE}/1?audio=1"
     offload = f"https://eeinstagram.com{offload_path}"
-    http = FakeHttp({
-        vx: (404, {}, ""),
-        ee: page(f'<meta property="og:video" content="{offload_path}">'),
-        offload: redirect(INSTAGRAM_VIDEO, **{"x-video-width": "720", "x-video-height": "1280"}),
-    })
+    http = FakeHttp(
+        {
+            vx: (404, {}, ""),
+            ee: page(f'<meta property="og:video" content="{offload_path}">'),
+            offload: redirect(INSTAGRAM_VIDEO, **{"x-video-width": "720", "x-video-height": "1280"}),
+        }
+    )
 
     info = mirrors.instagram_video(INSTAGRAM_REEL, http)
 
@@ -121,22 +128,26 @@ def test_instagram_video_falls_back_to_eeinstagram():
     assert info["formats"][0]["height"] == 1280
 
 
-@pytest.mark.parametrize("location", [
-    "https://cdninstagram.com.example.org/reel.mp4",
-    "http://scontent.cdninstagram.com/reel.mp4",
-])
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://cdninstagram.com.example.org/reel.mp4",
+        "http://scontent.cdninstagram.com/reel.mp4",
+    ],
+)
 def test_instagram_video_rejects_unsafe_redirects(location):
     preview = f"https://vxinstagram.com/reel/{INSTAGRAM_CODE}/"
     offload = f"https://vxinstagram.com/offload/{INSTAGRAM_CODE}/0.mp4"
     fallback_previews = [
-        f"https://{host}/reel/{INSTAGRAM_CODE}/"
-        for host in ("eeinstagram.com", "uuinstagram.com", "kkinstagram.com")
+        f"https://{host}/reel/{INSTAGRAM_CODE}/" for host in ("eeinstagram.com", "uuinstagram.com", "kkinstagram.com")
     ]
-    http = FakeHttp({
-        preview: page(f'<meta property="og:video" content="{offload}">'),
-        offload: redirect(location),
-        **dict.fromkeys(fallback_previews, (404, {}, "")),
-    })
+    http = FakeHttp(
+        {
+            preview: page(f'<meta property="og:video" content="{offload}">'),
+            offload: redirect(location),
+            **dict.fromkeys(fallback_previews, (404, {}, "")),
+        }
+    )
 
     assert mirrors.instagram_video(INSTAGRAM_REEL, http) is None
     assert http.calls == [preview, offload, *fallback_previews]
@@ -149,17 +160,21 @@ def test_instagram_album_returns_mixed_items_and_stops_at_empty_item():
     image_path = f"{base}/images/{INSTAGRAM_CODE}"
     photo = "https://scontent.fbcdn.net/photo.jpg"
     empty = 200, {"content-length": "0"}, ""
-    http = FakeHttp({
-        preview: page('<meta name="twitter:title" content="@example">'),
-        f"{video_path}/1": empty,
-        f"{image_path}/1": redirect(photo),
-        f"{video_path}/2": redirect(INSTAGRAM_VIDEO),
-        f"{video_path}/3": empty,
-        f"{image_path}/3": empty,
-    })
+    http = FakeHttp(
+        {
+            preview: page('<meta name="twitter:title" content="@example">'),
+            f"{video_path}/1": empty,
+            f"{image_path}/1": redirect(photo),
+            f"{video_path}/2": redirect(INSTAGRAM_VIDEO),
+            f"{video_path}/3": empty,
+            f"{image_path}/3": empty,
+        }
+    )
 
     assert mirrors.instagram_album(f"https://instagram.com/p/{INSTAGRAM_CODE}/", http) == (
-        INSTAGRAM_CODE, "example", [(photo, "photo"), (INSTAGRAM_VIDEO, "video")],
+        INSTAGRAM_CODE,
+        "example",
+        [(photo, "photo"), (INSTAGRAM_VIDEO, "video")],
     )
     assert http.calls == list(http.responses)
 
@@ -169,15 +184,17 @@ def test_instagram_post_video_defers_to_album_when_there_is_a_second_item(second
     base = "https://eeinstagram.com"
     preview = f"{base}/p/{INSTAGRAM_CODE}/"
     offload = f"/videos/{INSTAGRAM_CODE}/1"
-    http = FakeHttp({
-        f"https://vxinstagram.com/p/{INSTAGRAM_CODE}/": (404, {}, ""),
-        preview: page(f'<meta property="og:video" content="{offload}">'),
-        base + offload: redirect(INSTAGRAM_VIDEO),
-        f"{base}/videos/{INSTAGRAM_CODE}/2": (200, {}, ""),
-        f"{base}/images/{INSTAGRAM_CODE}/2": (
-            redirect("https://scontent.fbcdn.net/photo.jpg") if second_item else (200, {}, "")
-        ),
-    })
+    http = FakeHttp(
+        {
+            f"https://vxinstagram.com/p/{INSTAGRAM_CODE}/": (404, {}, ""),
+            preview: page(f'<meta property="og:video" content="{offload}">'),
+            base + offload: redirect(INSTAGRAM_VIDEO),
+            f"{base}/videos/{INSTAGRAM_CODE}/2": (200, {}, ""),
+            f"{base}/images/{INSTAGRAM_CODE}/2": (
+                redirect("https://scontent.fbcdn.net/photo.jpg") if second_item else (200, {}, "")
+            ),
+        }
+    )
 
     info = mirrors.instagram_video(f"https://instagram.com/p/{INSTAGRAM_CODE}/", http)
 
@@ -192,10 +209,12 @@ def test_tiktok_video_resolves_post_and_short_link(short):
     canonical = f"https://www.tiktok.com{path}"
     short_url = "https://vm.tiktok.com/ZGdXfFLoE/"
     proxy = f"https://www.tnktok.com/generate/video/{vid}.mp4"
-    http = FakeHttp({
-        **({short_url: redirect(canonical)} if short else {}),
-        f"https://www.tnktok.com{path}": page(f'<meta property="og:video:secure_url" content="{proxy}">'),
-    })
+    http = FakeHttp(
+        {
+            **({short_url: redirect(canonical)} if short else {}),
+            f"https://www.tnktok.com{path}": page(f'<meta property="og:video:secure_url" content="{proxy}">'),
+        }
+    )
 
     info = mirrors.tiktok_video(short_url if short else canonical, http)
 
@@ -211,13 +230,15 @@ def test_reddit_video_reads_proxied_media_and_post_id():
     path = "/r/videos/comments/abc123/sample/"
     preview = f"https://vxreddit.com{path}"
     proxy = "https://vxreddit.com/video/abc123.mp4"
-    http = FakeHttp({
-        preview: page(f"""
+    http = FakeHttp(
+        {
+            preview: page(f"""
             <meta property="og:video" content="{proxy}">
             <meta property="og:title" content="Example &amp; test">
             <meta property="og:video:width" content="480">
         """),
-    })
+        }
+    )
 
     info = mirrors.reddit_video(f"https://www.reddit.com{path}", http)
 
@@ -301,8 +322,11 @@ def test_request_while_draining_serves_cache_and_refuses_new_jobs(tmp_path):
         ctx.draining = True
         ctx.send_error = AsyncMock()
         ctx.db = Database()
-        ctx.downloader = SimpleNamespace(quick_id=lambda url: "youtube:abcdefghijk",
-                                         make_key=lambda base, choice: f"{base}|{choice.token()}", extract=AsyncMock())
+        ctx.downloader = SimpleNamespace(
+            quick_id=lambda url: "youtube:abcdefghijk",
+            make_key=lambda base, choice: f"{base}|{choice.token()}",
+            extract=AsyncMock(),
+        )
         await ctx.db.connect(tmp_path / "bot.db")
         try:
             pipe = Pipeline(ctx)
@@ -315,8 +339,7 @@ def test_request_while_draining_serves_cache_and_refuses_new_jobs(tmp_path):
             assert ctx.send_error.await_args.args == (10, "restarting_resume")
             assert ctx.send_error.await_args.kwargs.get("markup") is None
             saved = await ctx.db.pending_take()
-            assert [(r["user_id"], r["url"], r["choice"]) for r in saved] == [
-                (10, req.url, req.choice.token())]
+            assert [(r["user_id"], r["url"], r["choice"]) for r in saved] == [(10, req.url, req.choice.token())]
 
             key, _ = pipe.key_for("youtube:abcdefghijk", req.choice)
             await ctx.db.cache_put(key, [{"file_id": "cached", "type": "video"}], "Test", 1)
@@ -380,19 +403,45 @@ def test_simultaneous_backups_use_distinct_files(tmp_path):
 
 
 def media_info(url, *, entries=None):
-    return MediaInfo(url, url, "Instagram", INSTAGRAM_CODE, "Test", None, None, None,
-                     False, entries is not None, entries or [], [], True, {}, {})
+    return MediaInfo(
+        url,
+        url,
+        "Instagram",
+        INSTAGRAM_CODE,
+        "Test",
+        None,
+        None,
+        None,
+        False,
+        entries is not None,
+        entries or [],
+        [],
+        True,
+        {},
+        {},
+    )
 
 
 @asynccontextmanager
 async def open_pipeline(tmp_path, *, quick_id=None, **cfg):
-    ctx = make_ctx(downloads_dir=tmp_path / "jobs", direct_send=False, playlist_max_items=10,
-                   playlist_video_delay=0, count_cached_for_free=True, **cfg)
+    ctx = make_ctx(
+        downloads_dir=tmp_path / "jobs",
+        direct_send=False,
+        playlist_max_items=10,
+        playlist_video_delay=0,
+        count_cached_for_free=True,
+        **cfg,
+    )
     ctx.send = AsyncMock(return_value=None)
     ctx.send_error = AsyncMock()
     ctx.db = Database()
-    ctx.downloader = SimpleNamespace(quick_id=lambda _url: quick_id, make_key=lambda b, c: f"{b}|{c.token()}",
-                                     extract=AsyncMock(), download=AsyncMock(), cleanup=photos.cleanup)
+    ctx.downloader = SimpleNamespace(
+        quick_id=lambda _url: quick_id,
+        make_key=lambda b, c: f"{b}|{c.token()}",
+        extract=AsyncMock(),
+        download=AsyncMock(),
+        cleanup=photos.cleanup,
+    )
     await ctx.db.connect(tmp_path / "bot.db")
     try:
         await ctx.db.upsert_user(10, None, None)
@@ -402,8 +451,17 @@ async def open_pipeline(tmp_path, *, quick_id=None, **cfg):
 
 
 def media_user(**plan_changes):
-    plan = dict(has_access=True, allow_any_filetype=True, max_jobs=3, daily_limit=0,
-                priority=1, max_bytes=100000, max_height=99999, playlists=True, is_admin=False)
+    plan = dict(
+        has_access=True,
+        allow_any_filetype=True,
+        max_jobs=3,
+        daily_limit=0,
+        priority=1,
+        max_bytes=100000,
+        max_height=99999,
+        playlists=True,
+        is_admin=False,
+    )
     plan.update(plan_changes)
     return SimpleNamespace(id=10, plan=SimpleNamespace(**plan), settings=UserSettings(), lang="en")
 
@@ -480,12 +538,15 @@ def test_cached_album_does_not_preempt_normal_video_transform(tmp_path, choice):
     asyncio.run(go())
 
 
-@pytest.mark.parametrize(("choice", "opts", "error"), [
-    (Choice(kind="audio"), None, "unsupported"),
-    (Choice(kind="video", section="1-2"), None, "unsupported"),
-    (Choice(kind="video"), {"noplaylist": True}, "bad_args"),
-    (Choice(kind="video", as_document=True), None, None),
-])
+@pytest.mark.parametrize(
+    ("choice", "opts", "error"),
+    [
+        (Choice(kind="audio"), None, "unsupported"),
+        (Choice(kind="video", section="1-2"), None, "unsupported"),
+        (Choice(kind="video"), {"noplaylist": True}, "bad_args"),
+        (Choice(kind="video", as_document=True), None, None),
+    ],
+)
 def test_fresh_album_respects_transform_and_document_requests(tmp_path, choice, opts, error):
     async def go():
         async with open_pipeline(tmp_path) as (ctx, pipe):
@@ -495,7 +556,9 @@ def test_fresh_album_respects_transform_and_document_requests(tmp_path, choice, 
             ctx.downloader.extract.side_effect = UserFacingError("unsupported")
             p = tmp_path / "slide.jpg"
             p.write_bytes(b"fake")
-            fetcher = pipe._photo_fetcher = SimpleNamespace(fetch=AsyncMock(return_value=photos.Album(key, "Test", [(p, "photo")])))
+            fetcher = pipe._photo_fetcher = SimpleNamespace(
+                fetch=AsyncMock(return_value=photos.Album(key, "Test", [(p, "photo")]))
+            )
             pipe._send_album = AsyncMock(return_value=([91], [{"file_id": "doc", "type": "document", "album": True}]))
             assert await pipe.request(req) is (error is None)
             fetcher.fetch.assert_awaited_once()
@@ -519,14 +582,20 @@ def test_instagram_album_fails_over_when_the_second_item_probe_fails():
     photo = "https://scontent.fbcdn.net/first.jpg"
     empty = 200, {"content-length": "0"}, ""
     replies = {
-        a + post: page("first provider"), a + videos + "/1": redirect(INSTAGRAM_VIDEO),
+        a + post: page("first provider"),
+        a + videos + "/1": redirect(INSTAGRAM_VIDEO),
         a + videos + "/2": (503, {}, ""),
-        b + post: page("second provider"), b + videos + "/1": empty,
-        b + images + "/1": redirect(photo), b + videos + "/2": redirect(INSTAGRAM_VIDEO),
-        b + videos + "/3": empty, b + images + "/3": empty,
+        b + post: page("second provider"),
+        b + videos + "/1": empty,
+        b + images + "/1": redirect(photo),
+        b + videos + "/2": redirect(INSTAGRAM_VIDEO),
+        b + videos + "/3": empty,
+        b + images + "/3": empty,
     }
     assert mirrors.instagram_album("https://instagram.com" + post, FakeHttp(replies))[2] == [
-        (photo, "photo"), (INSTAGRAM_VIDEO, "video")]
+        (photo, "photo"),
+        (INSTAGRAM_VIDEO, "video"),
+    ]
     with pytest.raises(mirrors.IncompleteInstagramAlbum):
         mirrors.instagram_album("https://instagram.com" + post, FakeHttp({**replies, b + post: (404, {}, "")}))
 
@@ -551,8 +620,15 @@ def test_failed_album_item_does_not_return_a_partial_album(tmp_path, monkeypatch
     first = tmp_path / "001.jpg"
     first.write_bytes(b"first slide")
     fetcher = photos.PhotoFetcher(None)
-    monkeypatch.setattr(mirrors, "instagram_album", lambda _url: (
-        INSTAGRAM_CODE, "Test", [("https://example.com/one", "photo"), ("https://example.com/two", "photo")]))
+    monkeypatch.setattr(
+        mirrors,
+        "instagram_album",
+        lambda _url: (
+            INSTAGRAM_CODE,
+            "Test",
+            [("https://example.com/one", "photo"), ("https://example.com/two", "photo")],
+        ),
+    )
     monkeypatch.setattr(fetcher, "_session", lambda: None)
     download = Mock(side_effect=[first, None])
     monkeypatch.setattr(fetcher, "_download", download)
@@ -712,11 +788,15 @@ def test_follower_cancellation_does_not_cancel_shared_producer(tmp_path):
             show_waiting = pipe._show_waiting
             pipe._show_waiting = waiting
             pipe._download_and_send = send
-            leader = asyncio.create_task(pipe.request(Req(media_user(), 10, INSTAGRAM_REEL, Choice(kind="video"), info=info)))
+            leader = asyncio.create_task(
+                pipe.request(Req(media_user(), 10, INSTAGRAM_REEL, Choice(kind="video"), info=info))
+            )
             await asyncio.wait_for(leader_started.wait(), 1)
             other = media_user()
             other.id = 11
-            follower = asyncio.create_task(pipe.request(Req(other, 11, INSTAGRAM_REEL, Choice(kind="video"), info=info)))
+            follower = asyncio.create_task(
+                pipe.request(Req(other, 11, INSTAGRAM_REEL, Choice(kind="video"), info=info))
+            )
             await asyncio.wait_for(follower_joined.wait(), 1)
             assert ctx.user_jobs.cancel_user(11) == 1
             with pytest.raises(asyncio.CancelledError):
@@ -760,8 +840,9 @@ def test_shutdown_is_bounded_with_a_retained_worker(tmp_path, monkeypatch):
         pass
 
     async def go():
-        ctx = make_ctx(restart_wait_seconds=0, downloads_dir=tmp_path / "jobs", data_dir=tmp_path,
-                       cookies_dir=tmp_path / "unused")
+        ctx = make_ctx(
+            restart_wait_seconds=0, downloads_dir=tmp_path / "jobs", data_dir=tmp_path, cookies_dir=tmp_path / "unused"
+        )
         ctx.db = SimpleNamespace(connect=AsyncMock(), close=AsyncMock())
         ctx.downloader = SimpleNamespace(version="test", close=Mock())
         worker_started = asyncio.Event()
@@ -867,7 +948,10 @@ def test_parallel_follows_enforce_the_cap_after_extract(tmp_path):
     from bot.tg.subscriptions import Subscriptions
 
     async def go():
-        async with open_pipeline(tmp_path, subs_enabled=True, subs_max_per_user=1, subs_check_minutes=15) as (ctx, pipe):
+        async with open_pipeline(tmp_path, subs_enabled=True, subs_max_per_user=1, subs_check_minutes=15) as (
+            ctx,
+            pipe,
+        ):
             subs = Subscriptions(ctx, pipe)
             user = media_user()
             urls = ["https://www.youtube.com/@testone", "https://www.youtube.com/@testtwo"]
@@ -882,36 +966,48 @@ def test_parallel_follows_enforce_the_cap_after_extract(tmp_path):
                 return media_info(url, entries=[{"id": "old"}])
 
             ctx.downloader.extract = extract
-            results = await asyncio.gather(*(subs.follow(user, url, media_info(url, entries=[]), "video")
-                                             for url in urls))
+            results = await asyncio.gather(
+                *(subs.follow(user, url, media_info(url, entries=[]), "video") for url in urls)
+            )
             assert results.count(texts.follow_limit(1)) == 1
             assert results.count(texts.follow_ok("Test", "video", 15)) == 1
-            only, = await ctx.db.sub_list(user.id)
+            (only,) = await ctx.db.sub_list(user.id)
             assert await subs.follow(user, only["feed_url"], media_info(only["feed_url"], entries=[]), "video") == (
-                texts.follow_already())
+                texts.follow_already()
+            )
             user.plan.is_admin = True
             other = next(url for url in urls if not only["feed_url"].startswith(url + "/"))
             assert await subs.follow(user, other, media_info(other, entries=[]), "video") == (
-                texts.follow_ok("Test", "video", 15))
+                texts.follow_ok("Test", "video", 15)
+            )
             assert await ctx.db.sub_count(user.id) == 2
 
     asyncio.run(go())
 
 
-@pytest.mark.parametrize(("title", "artist", "wrong"), [
-    ("The", "The Example Band", "The Example Band - Different Song"),
-    ("X", "Example Band", "Example Band - Song X"),
-])
+@pytest.mark.parametrize(
+    ("title", "artist", "wrong"),
+    [
+        ("The", "The Example Band", "The Example Band - Different Song"),
+        ("X", "Example Band", "Example Band - Song X"),
+    ],
+)
 def test_spotify_stopword_titles_require_song_title_evidence(title, artist, wrong, monkeypatch):
     monkeypatch.setattr(spotify, "_music_search", lambda query: [])
+
     async def go():
         track = spotify.Track(title, [artist], 180000)
-        downloader = SimpleNamespace(search=AsyncMock(return_value=[
-            {"title": wrong, "uploader": artist + " - Topic", "duration": 180, "url": "wrong"},
-        ]))
+        downloader = SimpleNamespace(
+            search=AsyncMock(
+                return_value=[
+                    {"title": wrong, "uploader": artist + " - Topic", "duration": 180, "url": "wrong"},
+                ]
+            )
+        )
         assert await spotify.find_match(downloader, track) is None
         downloader.search.return_value.append(
-            {"title": f"{artist} - {title} (Official Video)", "uploader": artist, "duration": 180, "url": "right"})
+            {"title": f"{artist} - {title} (Official Video)", "uploader": artist, "duration": 180, "url": "right"}
+        )
         assert await spotify.find_match(downloader, track) == "right"
         assert spotify.score(spotify.Track("", [artist], 180000), wrong, artist + " - Topic", 180) == 0
 

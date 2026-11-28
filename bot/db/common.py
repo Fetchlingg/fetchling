@@ -33,9 +33,11 @@ def _enc_extra(extra: dict) -> dict:
     out = {}
     for k, v in extra.items():
         if k == "download_ranges" and callable(v):
-            out[k] = {"__ranges__": [list(r) for r in (getattr(v, "ranges", None) or [])],
-                      "__chapters__": [getattr(c, "pattern", c) for c in (getattr(v, "chapters", None) or [])],
-                      "__from_info__": bool(getattr(v, "from_info", False))}
+            out[k] = {
+                "__ranges__": [list(r) for r in (getattr(v, "ranges", None) or [])],
+                "__chapters__": [getattr(c, "pattern", c) for c in (getattr(v, "chapters", None) or [])],
+                "__from_info__": bool(getattr(v, "from_info", False)),
+            }
         else:
             out[k] = v
     return out
@@ -45,10 +47,16 @@ def _dec_extra(extra: dict | None) -> dict | None:
     if not extra or not isinstance(extra.get("download_ranges"), dict):
         return extra
     from yt_dlp.utils import download_range_func
+
     d = extra["download_ranges"]
-    return {**extra, "download_ranges": download_range_func(
-        d.get("__chapters__") or None, [tuple(r) for r in d.get("__ranges__") or []] or None,
-        bool(d.get("__from_info__")))}
+    return {
+        **extra,
+        "download_ranges": download_range_func(
+            d.get("__chapters__") or None,
+            [tuple(r) for r in d.get("__ranges__") or []] or None,
+            bool(d.get("__from_info__")),
+        ),
+    }
 
 
 def _parse_json_object(text: Any) -> dict:
@@ -69,9 +77,8 @@ def _parse_json_list(text: Any) -> list | None:
     return value if isinstance(value, list) else None
 
 
-
-
 # Helpers that operate on a connection already held by the caller (lock held, usually in a tx).
+
 
 async def _one(conn: aiosqlite.Connection, sql: str, params: tuple = ()) -> dict | None:
     cursor = await conn.execute(sql, params)

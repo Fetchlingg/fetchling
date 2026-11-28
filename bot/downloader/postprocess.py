@@ -34,8 +34,10 @@ from .models import (
 
 log = logging.getLogger("bot.downloader")
 
-LOCAL_DEMUXERS = ("mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,mp3,ogg,wav,flac,aac,avi,mpeg,mpegvideo,mpegts,gif,"
-                  "aiff,asf,flv,amr,image2,jpeg_pipe,png_pipe,webp_pipe,gif_pipe,bmp_pipe,tiff_pipe")
+LOCAL_DEMUXERS = (
+    "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,mp3,ogg,wav,flac,aac,avi,mpeg,mpegvideo,mpegts,gif,"
+    "aiff,asf,flv,amr,image2,jpeg_pipe,png_pipe,webp_pipe,gif_pipe,bmp_pipe,tiff_pipe"
+)
 
 
 # yt-dlp's own steps also read subtitle files (embedding) next to the media
@@ -49,6 +51,7 @@ def pp_hardening_args() -> dict[str, list[str]]:
     "<step>+ffmpeg_i" keys (a bare "ffmpeg_i" never reaches the merger), so name every step."""
     from yt_dlp import postprocessor as ppmod
     from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+
     out: dict[str, list[str]] = {}
     for name in dir(ppmod):
         cls = getattr(ppmod, name)
@@ -79,8 +82,8 @@ def harden_ytdlp_command(cmd: list) -> list:
         return cmd
     out: list = []
     for i, arg in enumerate(cmd):
-        if arg == "-i" and i > 0 and "-protocol_whitelist" not in cmd[max(0, i - 6):i]:
-            concat = "concat" in cmd[max(0, i - 6):i]   # "-f concat" before this input
+        if arg == "-i" and i > 0 and "-protocol_whitelist" not in cmd[max(0, i - 6) : i]:
+            concat = "concat" in cmd[max(0, i - 6) : i]  # "-f concat" before this input
             out += ["-protocol_whitelist", "file"] + ([] if concat else ["-format_whitelist", PP_DEMUXERS])
         out.append(arg)
     return out
@@ -96,6 +99,7 @@ def guard_ytdlp_postprocessing() -> None:
     if _YTDLP_GUARDED:
         return
     import yt_dlp.postprocessor.ffmpeg as ffm
+
     base = ffm.Popen
 
     class GuardedPopen(base):  # type: ignore[misc, valid-type]
@@ -113,7 +117,7 @@ def harden_inputs(cmd: list[str], demuxers: str = LOCAL_DEMUXERS) -> list[str]:
     concat list or network address that would make ffmpeg open other files or hosts."""
     out: list[str] = []
     for i, arg in enumerate(cmd):
-        if arg == "-i" and i > 0 and "-protocol_whitelist" not in cmd[max(0, i - 4):i]:
+        if arg == "-i" and i > 0 and "-protocol_whitelist" not in cmd[max(0, i - 4) : i]:
             out += ["-protocol_whitelist", "file", "-format_whitelist", demuxers]
         out.append(arg)
     return out
@@ -123,8 +127,9 @@ def _run_ffmpeg(cmd: list[str], cancel: threading.Event | None, timeout: float =
     """Run a subprocess polling for cancellation. Returns (returncode, stderr tail)."""
     cmd = harden_inputs(cmd)
     with tempfile.TemporaryFile() as err:
-        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
-                             creationflags=_NO_WINDOW)
+        p = subprocess.Popen(
+            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err, creationflags=_NO_WINDOW
+        )
         t0 = time.monotonic()
         try:
             while True:
@@ -238,8 +243,11 @@ class PostprocessMixin:
                     if not main:
                         main = {**r, **rd}
         if not paths:  # fallback: biggest media file in job_dir
-            cands = [p for p in job_dir.iterdir()
-                     if p.is_file() and not p.name.startswith("_") and p.suffix.lower() in (AUDIO_EXTS | VIDEO_EXTS)]
+            cands = [
+                p
+                for p in job_dir.iterdir()
+                if p.is_file() and not p.name.startswith("_") and p.suffix.lower() in (AUDIO_EXTS | VIDEO_EXTS)
+            ]
             if cands:
                 paths = [max(cands, key=lambda p: p.stat().st_size)]
                 main = main or result
@@ -248,17 +256,35 @@ class PostprocessMixin:
     def _probe(self, path: Path) -> dict:
         try:
             cp = subprocess.run(
-                [self._ffprobe, "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", LOCAL_DEMUXERS,
-                 "-print_format", "json",
-                 "-show_streams", "-show_format", str(path)],
-                capture_output=True, timeout=60, creationflags=_NO_WINDOW)
+                [
+                    self._ffprobe,
+                    "-v",
+                    "error",
+                    "-protocol_whitelist",
+                    "file",
+                    "-format_whitelist",
+                    LOCAL_DEMUXERS,
+                    "-print_format",
+                    "json",
+                    "-show_streams",
+                    "-show_format",
+                    str(path),
+                ],
+                capture_output=True,
+                timeout=60,
+                creationflags=_NO_WINDOW,
+            )
             data = json.loads(cp.stdout.decode("utf-8", "replace") or "{}")
         except Exception as e:  # noqa: BLE001
             log.debug("ffprobe failed: %s", e)
             return {}
         out: dict[str, Any] = {}
         for s in data.get("streams", []):
-            if s.get("codec_type") == "video" and "width" not in out and not s.get("disposition", {}).get("attached_pic"):
+            if (
+                s.get("codec_type") == "video"
+                and "width" not in out
+                and not s.get("disposition", {}).get("attached_pic")
+            ):
                 out["width"], out["height"] = s.get("width"), s.get("height")
                 rot = (s.get("side_data_list") or [{}])[0].get("rotation") if s.get("side_data_list") else None
                 if rot in (90, -90, 270, -270):
@@ -272,10 +298,25 @@ class PostprocessMixin:
     def _make_thumb(self, src: Path, dst: Path, cancel) -> Path | None:
         for q in (4, 8, 14, 22):
             # untrusted input: local file only, and only image/video demuxers (no playlists, no concat lists)
-            cmd = [self._ffmpeg, "-y", "-v", "error", "-protocol_whitelist", "file",
-                   "-format_whitelist", THUMB_DEMUXERS, "-i", str(src), "-frames:v", "1",
-                   "-vf", f"scale={THUMB_MAX_PX}:{THUMB_MAX_PX}:force_original_aspect_ratio=decrease",
-                   "-q:v", str(q), str(dst)]
+            cmd = [
+                self._ffmpeg,
+                "-y",
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                THUMB_DEMUXERS,
+                "-i",
+                str(src),
+                "-frames:v",
+                "1",
+                "-vf",
+                f"scale={THUMB_MAX_PX}:{THUMB_MAX_PX}:force_original_aspect_ratio=decrease",
+                "-q:v",
+                str(q),
+                str(dst),
+            ]
             try:
                 rc, tail = _run_ffmpeg(cmd, cancel, timeout=30)
             except DownloadCancelled:
@@ -296,8 +337,22 @@ class PostprocessMixin:
         out = path.with_suffix(".mp4")
         tmp = path.with_name(path.stem + ".remux.mp4")
         for audio_args in (["-c", "copy"], ["-c:v", "copy", "-c:a", "aac", "-b:a", "160k"]):
-            cmd = [self._ffmpeg, "-y", "-v", "error", "-i", str(path), "-map", "0:v:0", "-map", "0:a?", *audio_args,
-                   "-movflags", "+faststart", str(tmp)]
+            cmd = [
+                self._ffmpeg,
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                str(path),
+                "-map",
+                "0:v:0",
+                "-map",
+                "0:a?",
+                *audio_args,
+                "-movflags",
+                "+faststart",
+                str(tmp),
+            ]
             rc, tail = _run_ffmpeg(cmd, cancel)
             if rc == 0 and tmp.exists():
                 with contextlib.suppress(OSError):
@@ -316,8 +371,28 @@ class PostprocessMixin:
             return
         tmp = path.with_name(path.stem + ".fs" + path.suffix)
         try:
-            rc, tail = _run_ffmpeg([self._ffmpeg, "-y", "-v", "error", "-i", str(path), "-map", "0:v?", "-map", "0:a?", "-map", "0:s?",
-                                    "-c", "copy", "-movflags", "+faststart", str(tmp)], cancel)
+            rc, tail = _run_ffmpeg(
+                [
+                    self._ffmpeg,
+                    "-y",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(path),
+                    "-map",
+                    "0:v?",
+                    "-map",
+                    "0:a?",
+                    "-map",
+                    "0:s?",
+                    "-c",
+                    "copy",
+                    "-movflags",
+                    "+faststart",
+                    str(tmp),
+                ],
+                cancel,
+            )
         except DownloadCancelled:
             with contextlib.suppress(OSError):
                 tmp.unlink()
@@ -329,8 +404,9 @@ class PostprocessMixin:
             with contextlib.suppress(OSError):
                 tmp.unlink()
 
-    def _split_video(self, path: Path, max_bytes: int, duration: float | None, progress: ProgressState,
-                     cancel) -> list[Path]:
+    def _split_video(
+        self, path: Path, max_bytes: int, duration: float | None, progress: ProgressState, cancel
+    ) -> list[Path]:
         size = path.stat().st_size
         if size <= max_bytes:
             return [path]
@@ -345,15 +421,40 @@ class PostprocessMixin:
             for old in path.parent.glob(f"{path.stem}.part*.mp4"):
                 with contextlib.suppress(OSError):
                     old.unlink()
-            cmd = [self._ffmpeg, "-y", "-v", "error", "-i", str(path), "-map", "0", "-c", "copy",
-                   "-f", "segment", "-segment_time", f"{seg:.2f}", "-reset_timestamps", "1",
-                   "-segment_format_options", "movflags=+faststart", str(pattern)]
+            cmd = [
+                self._ffmpeg,
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                str(path),
+                "-map",
+                "0",
+                "-c",
+                "copy",
+                "-f",
+                "segment",
+                "-segment_time",
+                f"{seg:.2f}",
+                "-reset_timestamps",
+                "1",
+                "-segment_format_options",
+                "movflags=+faststart",
+                str(pattern),
+            ]
             rc, tail = _run_ffmpeg(cmd, cancel)
             parts = sorted(path.parent.glob(f"{path.stem}.part*.mp4"))
             if rc != 0 or not parts:
                 raise UserFacingError("generic", f"ffmpeg split failed: {tail[-300:]}")
             biggest = max(p.stat().st_size for p in parts)
-            log.info("split attempt %d: seg=%.1fs -> %d parts, biggest %d / limit %d", attempt, seg, len(parts), biggest, max_bytes)
+            log.info(
+                "split attempt %d: seg=%.1fs -> %d parts, biggest %d / limit %d",
+                attempt,
+                seg,
+                len(parts),
+                biggest,
+                max_bytes,
+            )
             if biggest <= max_bytes:
                 with contextlib.suppress(OSError):
                     path.unlink()
@@ -396,8 +497,17 @@ class PostprocessMixin:
             with contextlib.suppress(OSError):
                 tmp.unlink()
 
-    def _finalize(self, result: dict, choice: Choice, info: MediaInfo | None, max_bytes: int,
-                  progress: ProgressState, cancel, job_dir: Path, thumb: _ThumbFetcher) -> DownloadResult:
+    def _finalize(
+        self,
+        result: dict,
+        choice: Choice,
+        info: MediaInfo | None,
+        max_bytes: int,
+        progress: ProgressState,
+        cancel,
+        job_dir: Path,
+        thumb: _ThumbFetcher,
+    ) -> DownloadResult:
         progress.phase = "processing"
         files, main = self._collect_files(result, job_dir)
         if not files:
@@ -419,8 +529,13 @@ class PostprocessMixin:
         performer = None
         if is_audio:
             title = main.get("track") or title
-            performer = (main.get("artist") or (", ".join(main["artists"]) if main.get("artists") else None)
-                         or main.get("creator") or main.get("uploader") or main.get("channel"))
+            performer = (
+                main.get("artist")
+                or (", ".join(main["artists"]) if main.get("artists") else None)
+                or main.get("creator")
+                or main.get("uploader")
+                or main.get("channel")
+            )
             if performer:
                 performer = re.sub(r" - Topic$", "", performer)
             if len(files) == 1:
@@ -432,8 +547,12 @@ class PostprocessMixin:
                 duration = self._probe(files[0]).get("duration") or duration
         else:
             # video: keep mp4 (stream copy only), split if still too large
-            files = [self._remux_mp4(f, cancel) if f.suffix.lower() not in MP4_OK_EXTS and f.suffix.lower() in VIDEO_EXTS else f
-                     for f in files]
+            files = [
+                self._remux_mp4(f, cancel)
+                if f.suffix.lower() not in MP4_OK_EXTS and f.suffix.lower() in VIDEO_EXTS
+                else f
+                for f in files
+            ]
             for f in files:
                 self._ensure_faststart(f, cancel)
             if w is None or h is None or duration is None or choice.section or choice.sponsorblock:
@@ -449,9 +568,13 @@ class PostprocessMixin:
         total = sum(f.stat().st_size for f in files)
         out_kind = "document" if choice.as_document else kind
         return DownloadResult(
-            files=files, kind=out_kind, title=str(title),
+            files=files,
+            kind=out_kind,
+            title=str(title),
             duration=int(round(duration)) if duration else None,
-            width=int(w) if w else None, height=int(h) if h else None,
+            width=int(w) if w else None,
+            height=int(h) if h else None,
             performer=performer if is_audio else None,
-            thumb=tg_thumb, total_size=total,
+            thumb=tg_thumb,
+            total_size=total,
         )

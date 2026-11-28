@@ -34,25 +34,25 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
-from .util import esc, fmt_date, fmt_size
 from .. import provider_stats
 from .i18n import _, _f
+from .util import esc, fmt_date, fmt_size
 
 if TYPE_CHECKING:  # pragma: no cover
     from .ctx import Ctx
 
 log = logging.getLogger(__name__)
 
-CHECK_EVERY = 600.0               # seconds between health checks
-WINDOW = 3600                     # look at the last hour of downloads
+CHECK_EVERY = 600.0  # seconds between health checks
+WINDOW = 3600  # look at the last hour of downloads
 MIN_FAILS, MIN_RATIO = 3, 0.5
 SITE_COOLDOWN = 3 * 3600
 COOKIE_WARN_DAYS = 3
 COOKIE_COOLDOWN = 24 * 3600
-DISK_MIN_FREE = 3 * 1024 ** 3     # 3 GB
+DISK_MIN_FREE = 3 * 1024**3  # 3 GB
 DISK_COOLDOWN = 6 * 3600
 POT_COOLDOWN = 6 * 3600
-BACKUP_FIRST_DELAY = 600.0        # first backup at the earliest 10 min after a start
+BACKUP_FIRST_DELAY = 600.0  # first backup at the earliest 10 min after a start
 RESTART_POLL = 30.0
 
 # error codes that mean "our side / the site pushed back", not "the user sent a bad link"
@@ -63,6 +63,7 @@ def installed_plugin_version() -> str:
     """Version of the yt-dlp PO-token plugin in this environment ("" when it is not installed)."""
     try:
         from importlib.metadata import version
+
         return version("bgutil-ytdlp-pot-provider")
     except Exception:  # noqa: BLE001
         return ""
@@ -109,7 +110,7 @@ def ok_sites(rows: list[dict]) -> set[str]:
 
 ERROR_HINTS = {
     "bot_check": "the site is blocking the server: add cookies from your own browser with /cookies (best fix), "
-                 "use a proxy, or wait",
+    "use a proxy, or wait",
     "rate_limited": "too many requests to the site: your own cookies (/cookies) usually lift the limit",
     "login_required": "the site wants a login: add your own cookies with /cookies (see cookies/README.txt)",
     "timeout": "requests are timing out",
@@ -146,8 +147,10 @@ class Health:
         for site, (failed, attempts, top) in sorted(bad.items()):
             if self._cool(f"site:{site}", SITE_COOLDOWN):
                 hint = ERROR_HINTS.get(top, "")
-                msgs.append(f"🚨 <b>{esc(site)}</b> is failing: {failed} of {attempts} downloads in the last hour "
-                            f"(<code>{esc(top)}</code>)" + (f"\n<i>{esc(hint)}</i>" if hint else ""))
+                msgs.append(
+                    f"🚨 <b>{esc(site)}</b> is failing: {failed} of {attempts} downloads in the last hour "
+                    f"(<code>{esc(top)}</code>)" + (f"\n<i>{esc(hint)}</i>" if hint else "")
+                )
         good = ok_sites(rows)
         for site in sorted(self._failing - set(bad)):
             if site in good:
@@ -166,7 +169,9 @@ class Health:
         for dom, exp in sorted(latest.items()):
             if exp - now < COOKIE_WARN_DAYS * 86400 and self._cool(f"cookie:{dom}", COOKIE_COOLDOWN):
                 when = "already expired" if exp < now else f"expire {fmt_date(exp)}"
-                msgs.append(f"🍪 Cookies for <b>{esc(dom)}</b> {when}. Send fresh ones to the bot in your private chat with the caption /cookies.")
+                msgs.append(
+                    f"🍪 Cookies for <b>{esc(dom)}</b> {when}. Send fresh ones to the bot in your private chat with the caption /cookies."
+                )
         return msgs
 
     def check_disk(self) -> list[str]:
@@ -198,13 +203,22 @@ class Health:
         ok, helper = await asyncio.to_thread(ping)
         if not ok:
             if self._cool("pot", POT_COOLDOWN):
-                return ["🛡 The YouTube PO-token helper is not answering. YouTube downloads may fail. "
-                        "Check that bgutil-pot is running (README, \"YouTube tips\")."]
+                return [
+                    "🛡 The YouTube PO-token helper is not answering. YouTube downloads may fail. "
+                    'Check that bgutil-pot is running (README, "YouTube tips").'
+                ]
             return []
         plugin = installed_plugin_version()
-        if helper and plugin and helper.split(".")[0] != plugin.split(".")[0] and self._cool("pot-version", POT_COOLDOWN):
-            return [f"🛡 The PO-token helper is version <code>{esc(helper)}</code> but the yt-dlp plugin is "
-                    f"<code>{esc(plugin)}</code>. The major versions must match or YouTube tokens stop working."]
+        if (
+            helper
+            and plugin
+            and helper.split(".")[0] != plugin.split(".")[0]
+            and self._cool("pot-version", POT_COOLDOWN)
+        ):
+            return [
+                f"🛡 The PO-token helper is version <code>{esc(helper)}</code> but the yt-dlp plugin is "
+                f"<code>{esc(plugin)}</code>. The major versions must match or YouTube tokens stop working."
+            ]
         return []
 
     async def run_once(self) -> list[str]:
@@ -240,27 +254,43 @@ class Health:
         rows = await self.ctx.db.recent_downloads(int(time.time()) - WINDOW)
         fresh = [r for r in rows if not r.get("cached")]
         ok = sum(1 for r in fresh if r.get("ok"))
-        head = (f"🩺 <b>Health</b>\nLast hour: {ok}/{len(fresh)} fresh downloads OK, "
-                f"{sum(1 for r in rows if r.get('cached'))} cache hits.\n"
-                f"yt-dlp <code>{esc(self.ctx.downloader.version)}</code>")
-        if getattr(getattr(self.ctx, 'cfg', None), 'stt_api_key', ''):
+        head = (
+            f"🩺 <b>Health</b>\nLast hour: {ok}/{len(fresh)} fresh downloads OK, "
+            f"{sum(1 for r in rows if r.get('cached'))} cache hits.\n"
+            f"yt-dlp <code>{esc(self.ctx.downloader.version)}</code>"
+        )
+        if getattr(getattr(self.ctx, "cfg", None), "stt_api_key", ""):
             from ..stt_guard import Guard
+
             today, month, opened = await Guard(self.ctx.db, self.ctx.cfg).snapshot()
-            head += "\n" + _f('STT: {today}/{daily} min today; {month}/{monthly} min month; breaker {state}',
-                today=f'{today:.1f}', daily=self.ctx.cfg.stt_global_daily_minutes, month=f'{month:.1f}',
-                monthly=self.ctx.cfg.stt_global_monthly_minutes, state=_('open') if opened else _('closed'))
-        if getattr(getattr(self.ctx, 'cfg', None), 'translate_api_key', ''):
+            head += "\n" + _f(
+                "STT: {today}/{daily} min today; {month}/{monthly} min month; breaker {state}",
+                today=f"{today:.1f}",
+                daily=self.ctx.cfg.stt_global_daily_minutes,
+                month=f"{month:.1f}",
+                monthly=self.ctx.cfg.stt_global_monthly_minutes,
+                state=_("open") if opened else _("closed"),
+            )
+        if getattr(getattr(self.ctx, "cfg", None), "translate_api_key", ""):
             from ..translate_guard import Guard
+
             today, month, opened = await Guard(self.ctx.db, self.ctx.cfg).snapshot()
-            head += '\n' + _f('Translation: {today}/{daily} chars today; {month}/{monthly} chars month; breaker {state}',
-                today=today, daily=self.ctx.cfg.translate_global_daily_chars, month=month,
-                monthly=self.ctx.cfg.translate_global_monthly_chars, state=_('open') if opened else _('closed'))
+            head += "\n" + _f(
+                "Translation: {today}/{daily} chars today; {month}/{monthly} chars month; breaker {state}",
+                today=today,
+                daily=self.ctx.cfg.translate_global_daily_chars,
+                month=month,
+                monthly=self.ctx.cfg.translate_global_monthly_chars,
+                state=_("open") if opened else _("closed"),
+            )
         counts = provider_stats.snapshot()
         if counts:
             head += "\n\n" + _("Providers since restart (lookup OK/fail; file OK/fail):")
             for name, values in counts.items():
-                head += (f"\n<code>{esc(name)}</code>: {values.get('lookup_ok', 0)}/{values.get('lookup_fail', 0)}; "
-                         f"{values.get('file_ok', 0)}/{values.get('file_fail', 0)}")
+                head += (
+                    f"\n<code>{esc(name)}</code>: {values.get('lookup_ok', 0)}/{values.get('lookup_fail', 0)}; "
+                    f"{values.get('file_ok', 0)}/{values.get('file_fail', 0)}"
+                )
         return head + "\n\n" + ("\n\n".join(msgs) if msgs else "✅ Nothing to report.")
 
     # ------------------------------------------------------------------ off-server backup
@@ -283,9 +313,14 @@ class Health:
             await ctx.db.backup_to(raw)
             await asyncio.to_thread(pack)
             await ctx.client.send_document(
-                target, str(packed), disable_notification=True,
-                caption=(f"🗄 <b>Database backup</b> · {esc(cfg.brand)} · {stamp} UTC · "
-                         f"{fmt_size(packed.stat().st_size)}\nKeep this file private: it holds user ids, grants and history."))
+                target,
+                str(packed),
+                disable_notification=True,
+                caption=(
+                    f"🗄 <b>Database backup</b> · {esc(cfg.brand)} · {stamp} UTC · "
+                    f"{fmt_size(packed.stat().st_size)}\nKeep this file private: it holds user ids, grants and history."
+                ),
+            )
         (cfg.data_dir / "backup.stamp").write_text(str(int(time.time())), encoding="utf-8")
         log.info("database backup sent to %s", target)
         return True
@@ -329,5 +364,7 @@ class Health:
             except OSError:
                 pass
             self.ctx.restart_requested.set()
-            self.ctx.spawn(self.alert("♻️ Restart requested. Restarting once running downloads are finished…"), "update-alert")
+            self.ctx.spawn(
+                self.alert("♻️ Restart requested. Restarting once running downloads are finished…"), "update-alert"
+            )
             return

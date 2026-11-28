@@ -70,8 +70,9 @@ async def cleanup_loop(ctx: Ctx) -> None:
     while True:
         await asyncio.sleep(CLEANUP_INTERVAL)
         try:
-            n = await asyncio.to_thread(clean_downloads, ctx.cfg.downloads_dir, JOB_DIR_MAX_AGE,
-                                        active=frozenset(ctx.working_dirs))
+            n = await asyncio.to_thread(
+                clean_downloads, ctx.cfg.downloads_dir, JOB_DIR_MAX_AGE, active=frozenset(ctx.working_dirs)
+            )
             if n:
                 log.info("cleaned %d stale download entries", n)
         except Exception:  # noqa: BLE001
@@ -88,10 +89,12 @@ def single_instance(data_dir: Path) -> None:
     try:
         if os.name == "nt":
             import msvcrt
+
             _LOCK.seek(0)
             msvcrt.locking(_LOCK.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
+
             fcntl.flock(_LOCK.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         sys.exit("Another copy of the bot is already running from this folder. Stop it first.")
@@ -153,10 +156,23 @@ async def amain() -> None:
 def install_network_guard(cfg) -> None:
     """Before anything connects: no connections to private/loopback addresses except configured services."""
     from .netguard import install_connect_guard, set_download_proxy
+
     set_download_proxy(getattr(cfg, "proxy", None) or next(iter(getattr(cfg, "proxy_pool", ()) or ()), None))
-    install_connect_guard([getattr(cfg, k, None) for k in (
-        "proxy", "youtube_proxy", "fallback_proxy", "pot_provider_url", "cobalt_api_url", "translate_api_url",
-        "stt_api_url")] + list(getattr(cfg, "proxy_pool", ()) or ()))
+    install_connect_guard(
+        [
+            getattr(cfg, k, None)
+            for k in (
+                "proxy",
+                "youtube_proxy",
+                "fallback_proxy",
+                "pot_provider_url",
+                "cobalt_api_url",
+                "translate_api_url",
+                "stt_api_url",
+            )
+        ]
+        + list(getattr(cfg, "proxy_pool", ()) or ())
+    )
 
 
 def _fast_event_loop():

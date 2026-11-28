@@ -10,8 +10,8 @@ Note: the embed page lists at most ~100 tracks of a big playlist (Spotify's limi
 
 from __future__ import annotations
 
-import hashlib
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -46,7 +46,7 @@ class Track:
     duration_ms: int = 0
     album: str | None = None
     id: str | None = None
-    src: str = "spotify"           # where the track list came from: spotify | apple (Apple Music, bot/applemusic.py)
+    src: str = "spotify"  # where the track list came from: spotify | apple (Apple Music, bot/applemusic.py)
 
     @property
     def url(self) -> str:
@@ -69,7 +69,7 @@ class Track:
 
 @dataclass
 class Collection:
-    kind: str                      # track | album | playlist
+    kind: str  # track | album | playlist
     id: str
     title: str
     tracks: list[Track] = field(default_factory=list)
@@ -77,6 +77,7 @@ class Collection:
 
 
 # --------------------------------------------------------------------------- links
+
 
 def parse_url(url: str) -> tuple[str, str] | None:
     """open.spotify.com/[intl-xx/]{track|album|playlist}/<22-char id> -> (kind, id); anything else None."""
@@ -108,8 +109,14 @@ def _is_short(url: str) -> bool:
 def is_spotify_url(url: str) -> bool:
     """Spotify link, or an Apple Music one: both are music-only sources handled by the same song matcher."""
     from . import applemusic, deezer, tidal
-    return (parse_url(url) is not None or _is_short(url) or applemusic.is_apple_url(url)
-            or deezer.is_deezer_url(url) or tidal.is_tidal_url(url))
+
+    return (
+        parse_url(url) is not None
+        or _is_short(url)
+        or applemusic.is_apple_url(url)
+        or deezer.is_deezer_url(url)
+        or tidal.is_tidal_url(url)
+    )
 
 
 def _get(url: str, timeout: float = 20.0) -> tuple[str, str]:
@@ -139,6 +146,7 @@ def _resolve_short(url: str) -> str:
 
 # --------------------------------------------------------------------------- embed parsing
 
+
 def _s(v: Any) -> str:
     return re.sub(r"\s+", " ", v).strip() if isinstance(v, str) else ""
 
@@ -151,8 +159,11 @@ def _track_id(uri: Any) -> str | None:
 def _cover(entity: dict) -> str | None:
     imgs = (entity.get("visualIdentity") or {}).get("image") if isinstance(entity.get("visualIdentity"), dict) else None
     if isinstance(imgs, list):
-        best = max((i for i in imgs if isinstance(i, dict) and i.get("url")),
-                   key=lambda i: i.get("maxWidth") or 0, default=None)
+        best = max(
+            (i for i in imgs if isinstance(i, dict) and i.get("url")),
+            key=lambda i: i.get("maxWidth") or 0,
+            default=None,
+        )
         if best:
             return best["url"]
     return None
@@ -203,6 +214,7 @@ def parse_embed(html: str, kind: str, cid: str) -> Collection:
 def fetch(url: str) -> Collection:
     """Blocking: Spotify (or Apple Music) link -> its tracks. Run it in an executor."""
     from . import applemusic, deezer, tidal
+
     if deezer.is_deezer_url(url):
         return deezer.fetch(url)
     if tidal.is_tidal_url(url):
@@ -224,8 +236,29 @@ def fetch(url: str) -> Collection:
 
 # --------------------------------------------------------------------------- matching (port of scoreMatch)
 
-_STOP = {"feat", "ft", "featuring", "with", "the", "a", "an", "and", "x", "vs", "official", "video", "audio",
-         "lyrics", "lyric", "music", "hd", "hq", "remastered", "remaster", "version"}
+_STOP = {
+    "feat",
+    "ft",
+    "featuring",
+    "with",
+    "the",
+    "a",
+    "an",
+    "and",
+    "x",
+    "vs",
+    "official",
+    "video",
+    "audio",
+    "lyrics",
+    "lyric",
+    "music",
+    "hd",
+    "hq",
+    "remastered",
+    "remaster",
+    "version",
+}
 _VARIANTS = ("cover", "karaoke", "live", "remix", "slowed", "8d", "instrumental", "nightcore", "reverb", "sped")
 
 
@@ -282,23 +315,24 @@ def score(track: Track, title: str, uploader: str | None, duration: float | None
 def _music_search(query: str) -> list[dict]:
     """Optional MIT ytmusicapi; no credentials, disk state, or user-specific headers."""
     try:
-        from ytmusicapi import YTMusic
         import requests
+        from ytmusicapi import YTMusic
     except ImportError:
         return []
 
     class BoundedSession(requests.Session):
         def request(self, *args, **kwargs):
-            kwargs['timeout'] = 5
+            kwargs["timeout"] = 5
             return super().request(*args, **kwargs)
 
         def send(self, request, **kwargs):
             from .music_http import allowed
             from .netguard import guard_url
-            if not allowed(request.url, {'music.youtube.com', 'www.youtube.com', 'youtubei.googleapis.com'}):
-                raise ValueError('music search host not allowed')
+
+            if not allowed(request.url, {"music.youtube.com", "www.youtube.com", "youtubei.googleapis.com"}):
+                raise ValueError("music search host not allowed")
             guard_url(request.url)
-            kwargs['allow_redirects'] = False
+            kwargs["allow_redirects"] = False
             return super().send(request, **kwargs)
 
     # A client per search avoids sharing mutable sessions across prefetch workers.
@@ -306,14 +340,19 @@ def _music_search(query: str) -> list[dict]:
         session = BoundedSession()
         try:
             client = YTMusic(requests_session=session)
-            rows = client.search(query, filter='songs', limit=5)
-            return [{'url': f"https://www.youtube.com/watch?v={r['videoId']}",
-                     'title': r.get('title') or '',
-                     'uploader': ', '.join(a['name'] for a in r.get('artists', []) if a.get('name')),
-                     'duration': r.get('duration_seconds')}
-                    for r in rows[:5] if re.fullmatch(r'[\w-]{11}', str(r.get('videoId', '')))]
+            rows = client.search(query, filter="songs", limit=5)
+            return [
+                {
+                    "url": f"https://www.youtube.com/watch?v={r['videoId']}",
+                    "title": r.get("title") or "",
+                    "uploader": ", ".join(a["name"] for a in r.get("artists", []) if a.get("name")),
+                    "duration": r.get("duration_seconds"),
+                }
+                for r in rows[:5]
+                if re.fullmatch(r"[\w-]{11}", str(r.get("videoId", "")))
+            ]
         except Exception as exc:
-            log.info('YouTube Music search unavailable; using yt-dlp: %s', type(exc).__name__)
+            log.info("YouTube Music search unavailable; using yt-dlp: %s", type(exc).__name__)
             return []
         finally:
             session.close()
@@ -325,17 +364,17 @@ async def find_match(downloader: "Downloader", track: Track) -> str | None:
     music = await asyncio.to_thread(_music_search, query)
     reliable = []
     for r in music:
-        artist = _overlap(tokens(track.artists[0]), set(tokens(r['uploader']))) if track.artists else 0
-        title = _overlap(tokens(track.title), set(tokens(r['title'])))
-        dur = r.get('duration')
-        if artist < .8 or title < .8 or (track.duration_ms and (not dur or abs(dur-track.duration_ms/1000) > 6)):
+        artist = _overlap(tokens(track.artists[0]), set(tokens(r["uploader"]))) if track.artists else 0
+        title = _overlap(tokens(track.title), set(tokens(r["title"])))
+        dur = r.get("duration")
+        if artist < 0.8 or title < 0.8 or (track.duration_ms and (not dur or abs(dur - track.duration_ms / 1000) > 6)):
             continue
-        sc = score(track, r['title'], r['uploader'], dur)
+        sc = score(track, r["title"], r["uploader"], dur)
         if sc >= 80:
-            reliable.append((sc, r['url']))
+            reliable.append((sc, r["url"]))
     if reliable:
         best_music = max(reliable, key=lambda r: r[0])
-        log.info('music song match found (score %.1f)', best_music[0])
+        log.info("music song match found (score %.1f)", best_music[0])
         return best_music[1]
     results = await downloader.search(query, 5)
     best: tuple[float, str] | None = None

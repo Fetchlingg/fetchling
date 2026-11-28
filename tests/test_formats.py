@@ -26,13 +26,15 @@ def _format(label, *, vcodec="none", acodec="none", ext="mp4", protocol="https",
 
 
 def test_audio_languages_prefers_audio_only_and_the_original_note():
-    info = {"formats": [
-        _format("dub-nl", acodec="opus", language="nl", format_note="medium, DRC", language_preference=5),
-        _format("dub-fr", acodec="opus", language="fr", format_note="Français, dubbed"),
-        _format("original", acodec="opus", language="en-US", format_note="English (original)"),
-        _format("original-alt", acodec="aac", language="en-US", format_note=None),
-        _format("combined", vcodec="avc1", acodec="aac", language="es", height=720),
-    ]}
+    info = {
+        "formats": [
+            _format("dub-nl", acodec="opus", language="nl", format_note="medium, DRC", language_preference=5),
+            _format("dub-fr", acodec="opus", language="fr", format_note="Français, dubbed"),
+            _format("original", acodec="opus", language="en-US", format_note="English (original)"),
+            _format("original-alt", acodec="aac", language="en-US", format_note=None),
+            _format("combined", vcodec="avc1", acodec="aac", language="es", height=720),
+        ]
+    }
     assert audio_languages(info) == [
         {"code": "en-US", "name": "English", "original": True},
         {"code": "nl", "name": "Dutch", "original": False},
@@ -65,12 +67,15 @@ def test_subtitle_languages_filters_and_limits_auto_captions():
     assert subtitle_languages(info)["auto"] == many_codes[:20]
 
 
-@pytest.mark.parametrize(("codec", "codec_filter"), [
-    ("", ""),
-    ("avc", "[vcodec^=avc1]"),
-    ("av1", "[vcodec^=av01]"),
-    ("vp9", "[vcodec~='^vp0?9']"),
-])
+@pytest.mark.parametrize(
+    ("codec", "codec_filter"),
+    [
+        ("", ""),
+        ("avc", "[vcodec^=avc1]"),
+        ("av1", "[vcodec^=av01]"),
+        ("vp9", "[vcodec~='^vp0?9']"),
+    ],
+)
 def test_video_selector_has_height_and_preference_fallbacks(codec, codec_filter):
     selector = video_selector(720, codec, "en-US")
     assert len(selector) < 400
@@ -90,22 +95,31 @@ def test_multi_audio_selector_skips_empty_and_duplicate_languages_and_limits_tra
 
 def test_selectors_parse_and_select_formats_offline():
     yt_dlp = pytest.importorskip("yt_dlp")
-    ydl = yt_dlp.YoutubeDL({
-        "quiet": True, "check_formats": False, "allow_multiple_audio_streams": True, "merge_output_format": "mkv",
-    })
+    ydl = yt_dlp.YoutubeDL(
+        {
+            "quiet": True,
+            "check_formats": False,
+            "allow_multiple_audio_streams": True,
+            "merge_output_format": "mkv",
+        }
+    )
     for codec in ("", "avc", "av1", "vp9"):
         ydl.build_format_selector(video_selector(720, codec, "en-US"))
         ydl.build_format_selector(multi_audio_selector(1080, ["en-US", "nl"], codec))
 
-    context = {"formats": [
-        _format("dutch", acodec="opus", language="nl", ext="webm"),
-        _format("english", acodec="aac", language="en-US", ext="m4a"),
-        _format("vp-short", vcodec="vp9", height=480, ext="webm"),
-        _format("vp-long", vcodec="vp09.00.51.08", height=540, ext="webm"),
-        _format("avc-video", vcodec="avc1.640020", height=720),
-        _format("large", vcodec="av01.0.08M.08", height=1080),
-        _format("combined", vcodec="avc1", acodec="aac", height=720),
-    ], "incomplete_formats": False, "has_merged_format": True}
+    context = {
+        "formats": [
+            _format("dutch", acodec="opus", language="nl", ext="webm"),
+            _format("english", acodec="aac", language="en-US", ext="m4a"),
+            _format("vp-short", vcodec="vp9", height=480, ext="webm"),
+            _format("vp-long", vcodec="vp09.00.51.08", height=540, ext="webm"),
+            _format("avc-video", vcodec="avc1.640020", height=720),
+            _format("large", vcodec="av01.0.08M.08", height=1080),
+            _format("combined", vcodec="avc1", acodec="aac", height=720),
+        ],
+        "incomplete_formats": False,
+        "has_merged_format": True,
+    }
 
     def select(selector):
         return [fmt["format_id"] for fmt in ydl.build_format_selector(selector)(context)]
@@ -122,32 +136,60 @@ def test_selectors_parse_and_select_formats_offline():
 
 
 def test_format_table_filters_orders_and_describes_formats():
-    info = {"duration": 10, "formats": [
-        _format("audio-lo", acodec="mp4a.40.2", abr=96, ext="m4a"),
-        _format("audio-hi", acodec="opus", abr=160, ext="webm", language="en", filesize_approx=3000),
-        _format("high-low-rate", vcodec="av01.0.08M.08", height=1080, tbr=1200),
-        _format("high-high-rate", vcodec="avc1.640028", height=1080, tbr=1500),
-        _format("duplicate-hls", vcodec="avc1", height=1080, protocol="m3u8", tbr=2000),
-        _format("unique-hls", vcodec="vp09.00.51.08", height=540, protocol="m3u8_native"),
-        _format("combined", vcodec="avc1", acodec="aac", height=720, tbr=1000,
-                filesize=2500, filesize_approx=3000, format_note="  " + "a" * 40),
-        _format("board-ext", ext="mhtml", vcodec="avc1", height=2160),
-        _format("board-note", format_note="Storyboard", vcodec="avc1", height=2160),
-    ]}
+    info = {
+        "duration": 10,
+        "formats": [
+            _format("audio-lo", acodec="mp4a.40.2", abr=96, ext="m4a"),
+            _format("audio-hi", acodec="opus", abr=160, ext="webm", language="en", filesize_approx=3000),
+            _format("high-low-rate", vcodec="av01.0.08M.08", height=1080, tbr=1200),
+            _format("high-high-rate", vcodec="avc1.640028", height=1080, tbr=1500),
+            _format("duplicate-hls", vcodec="avc1", height=1080, protocol="m3u8", tbr=2000),
+            _format("unique-hls", vcodec="vp09.00.51.08", height=540, protocol="m3u8_native"),
+            _format(
+                "combined",
+                vcodec="avc1",
+                acodec="aac",
+                height=720,
+                tbr=1000,
+                filesize=2500,
+                filesize_approx=3000,
+                format_note="  " + "a" * 40,
+            ),
+            _format("board-ext", ext="mhtml", vcodec="avc1", height=2160),
+            _format("board-note", format_note="Storyboard", vcodec="avc1", height=2160),
+        ],
+    }
     rows = format_table(info)
     assert [row["id"] for row in rows] == [
-        "high-high-rate", "high-low-rate", "combined", "unique-hls", "audio-hi", "audio-lo",
+        "high-high-rate",
+        "high-low-rate",
+        "combined",
+        "unique-hls",
+        "audio-hi",
+        "audio-lo",
     ]
     assert rows[0]["size"] == 1500 * 10 * 125
     assert rows[1]["codec"] == "av1"
     assert rows[2] == {
-        "id": "combined", "kind": "video+audio", "res": "720p", "codec": "avc", "ext": "mp4",
-        "size": 2500, "lang": "", "note": "a" * 30,
+        "id": "combined",
+        "kind": "video+audio",
+        "res": "720p",
+        "codec": "avc",
+        "ext": "mp4",
+        "size": 2500,
+        "lang": "",
+        "note": "a" * 30,
     }
     assert rows[3]["codec"] == "vp9"
     assert rows[4] == {
-        "id": "audio-hi", "kind": "audio", "res": "", "codec": "opus", "ext": "webm",
-        "size": 3000, "lang": "en", "note": "",
+        "id": "audio-hi",
+        "kind": "audio",
+        "res": "",
+        "codec": "opus",
+        "ext": "webm",
+        "size": 3000,
+        "lang": "en",
+        "note": "",
     }
     assert rows[5]["codec"] == "mp4a"
     assert rows[5]["size"] is None
@@ -158,15 +200,19 @@ def test_direct_links_prefers_combined_and_falls_back_to_separate():
     combined = _format("combined", vcodec="avc1", acodec="aac", height=1080)
     video = _format("video", vcodec="avc1", height=720, tbr=600)
     audio = _format("audio", acodec="opus", ext="webm", abr=128)
-    info = {"formats": [
-        combined, video, audio,
-        _format("low-video", vcodec="avc1", height=480, tbr=1000),
-        _format("low-audio", acodec="aac", abr=96),
-        _format("cookie-field", vcodec="avc1", acodec="aac", height=720, cookies="required"),
-        _format("cookie-header", vcodec="avc1", acodec="aac", height=720, http_headers={"cOoKiE": ""}),
-        _format("non-http", vcodec="avc1", acodec="aac", height=720, url="file:///video"),
-        _format("hls", vcodec="avc1", acodec="aac", height=720, protocol="m3u8_native"),
-    ]}
+    info = {
+        "formats": [
+            combined,
+            video,
+            audio,
+            _format("low-video", vcodec="avc1", height=480, tbr=1000),
+            _format("low-audio", acodec="aac", abr=96),
+            _format("cookie-field", vcodec="avc1", acodec="aac", height=720, cookies="required"),
+            _format("cookie-header", vcodec="avc1", acodec="aac", height=720, http_headers={"cOoKiE": ""}),
+            _format("non-http", vcodec="avc1", acodec="aac", height=720, url="file:///video"),
+            _format("hls", vcodec="avc1", acodec="aac", height=720, protocol="m3u8_native"),
+        ]
+    }
     assert direct_links(info) == [
         {"kind": "video+audio", "url": combined["url"], "height": 1080, "ext": "mp4"},
     ]

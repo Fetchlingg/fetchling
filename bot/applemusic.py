@@ -33,6 +33,7 @@ Get = Callable[[str], str]
 
 # --------------------------------------------------------------------------- links
 
+
 def parse_url(url: str) -> tuple[str, str, str, str | None] | None:
     """music.apple.com link -> (kind, id, storefront, song id or None); kind is song | album | playlist."""
     text = (url or "").strip()
@@ -50,7 +51,7 @@ def parse_url(url: str) -> tuple[str, str, str, str | None] | None:
         storefront = segs.pop(0).lower()
     if len(segs) < 2 or segs[0] not in ("song", "album", "playlist"):
         return None
-    kind, ident = segs[0], segs[-1]          # .../<kind>/<slug>/<id> or .../<kind>/<id>
+    kind, ident = segs[0], segs[-1]  # .../<kind>/<slug>/<id> or .../<kind>/<id>
     if kind == "playlist":
         return (kind, ident, storefront, None) if _PLAYLIST_ID.match(ident) else None
     if not _NUMERIC.match(ident):
@@ -66,6 +67,7 @@ def is_apple_url(url: str) -> bool:
 
 
 # --------------------------------------------------------------------------- http (Apple hosts only)
+
 
 class _AppleRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
@@ -92,6 +94,7 @@ def _get(url: str, timeout: float = 20.0) -> str:
 
 
 # --------------------------------------------------------------------------- parsing
+
 
 def _s(v: Any) -> str:
     return re.sub(r"\s+", " ", v).strip() if isinstance(v, str) else ""
@@ -173,8 +176,14 @@ def parse_lookup(text: str, song_id: str) -> Collection:
         if isinstance(r, dict) and r.get("wrapperType") == "track" and _s(r.get("trackName")):
             artist = _s(r.get("artistName"))
             dur = r.get("trackTimeMillis") if isinstance(r.get("trackTimeMillis"), int) else 0
-            track = Track(_s(r["trackName"]), [artist] if artist else [], dur, _s(r.get("collectionName")) or None,
-                          f"apple:{song_id}", "apple")
+            track = Track(
+                _s(r["trackName"]),
+                [artist] if artist else [],
+                dur,
+                _s(r.get("collectionName")) or None,
+                f"apple:{song_id}",
+                "apple",
+            )
             return Collection("track", song_id, track.title, [track])
     raise UserFacingError("not_found", "apple music song not found")
 

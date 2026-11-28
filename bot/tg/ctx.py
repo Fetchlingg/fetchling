@@ -8,7 +8,7 @@ import time
 import traceback
 from collections import deque
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Coroutine, TypeVar
 
@@ -53,18 +53,18 @@ def access_lost(ctx: Any, user: Any) -> bool:
 
 @dataclass(frozen=True)
 class Plan:
-    name: str                 # "owner" | "granted" | "none"
-    is_admin: bool            # True for the owner
-    until: int                # granted users: access ends at this unix time (0 = no access)
-    max_height: int           # UNLIMITED_HEIGHT when uncapped
+    name: str  # "owner" | "granted" | "none"
+    is_admin: bool  # True for the owner
+    until: int  # granted users: access ends at this unix time (0 = no access)
+    max_height: int  # UNLIMITED_HEIGHT when uncapped
     max_bytes: int
-    daily_limit: int          # 0 = unlimited
+    daily_limit: int  # 0 = unlimited
     playlists: bool
     extra_args: bool
     priority: int
     max_jobs: int
-    has_access: bool = True            # False for everyone the owner hasn't /grant-ed
-    allow_any_filetype: bool = False   # True for the owner: the file-type whitelist is lifted
+    has_access: bool = True  # False for everyone the owner hasn't /grant-ed
+    allow_any_filetype: bool = False  # True for the owner: the file-type whitelist is lifted
 
 
 def build_plan(cfg: "Settings", user_id: int, access_until: int, now: float | None = None) -> Plan:
@@ -72,30 +72,54 @@ def build_plan(cfg: "Settings", user_id: int, access_until: int, now: float | No
     now = time.time() if now is None else now
     max_bytes = cfg.max_filesize_mb * 1024 * 1024
     if user_id in cfg.admin_ids:
-        return Plan("owner", True, access_until, UNLIMITED_HEIGHT, max_bytes, 0, True, True, PRIORITY_OWNER,
-                    max(cfg.max_jobs_per_user, 3), has_access=True, allow_any_filetype=True)
+        return Plan(
+            "owner",
+            True,
+            access_until,
+            UNLIMITED_HEIGHT,
+            max_bytes,
+            0,
+            True,
+            True,
+            PRIORITY_OWNER,
+            max(cfg.max_jobs_per_user, 3),
+            has_access=True,
+            allow_any_filetype=True,
+        )
     if access_until > now:
-        return Plan("granted", False, access_until, UNLIMITED_HEIGHT, max_bytes, cfg.daily_limit, True, True,
-                    PRIORITY_GRANTED, cfg.max_jobs_per_user, has_access=True)
-    return Plan("none", False, access_until, UNLIMITED_HEIGHT, max_bytes, 0, False, False, PRIORITY_NONE, 1,
-                has_access=False)
+        return Plan(
+            "granted",
+            False,
+            access_until,
+            UNLIMITED_HEIGHT,
+            max_bytes,
+            cfg.daily_limit,
+            True,
+            True,
+            PRIORITY_GRANTED,
+            cfg.max_jobs_per_user,
+            has_access=True,
+        )
+    return Plan(
+        "none", False, access_until, UNLIMITED_HEIGHT, max_bytes, 0, False, False, PRIORITY_NONE, 1, has_access=False
+    )
 
 
 @dataclass
 class UserSettings:
-    mode: str = "quick"       # quick | ask
-    quality: int = 1080       # 0 = best
+    mode: str = "quick"  # quick | ask
+    quality: int = 1080  # 0 = best
     audio: str = "m4a"
     doc: bool = False
     sb: bool = False
     subs: bool = False
     keyboard: bool = True
     translate_to: str = ""
-    lang: str = ""            # "" = follow the Telegram app language
-    advanced: bool = False    # show the extra options (codec, audio language, formats list...)
-    codec: str = ""           # "" (best for Telegram, H.264) | av1 | vp9
-    audio_lang: str = ""      # preferred dubbed audio language, "" = the original
-    sub_langs: str = ""       # subtitle languages, "" = English + the original
+    lang: str = ""  # "" = follow the Telegram app language
+    advanced: bool = False  # show the extra options (codec, audio language, formats list...)
+    codec: str = ""  # "" (best for Telegram, H.264) | av1 | vp9
+    audio_lang: str = ""  # preferred dubbed audio language, "" = the original
+    sub_langs: str = ""  # subtitle languages, "" = English + the original
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "UserSettings":
@@ -119,10 +143,21 @@ class UserSettings:
         return s
 
     def to_dict(self) -> dict:
-        return {"mode": self.mode, "quality": self.quality, "audio": self.audio,
-                "doc": self.doc, "sb": self.sb, "subs": self.subs, "lang": self.lang,
-                "keyboard": self.keyboard, "translate_to": self.translate_to, "advanced": self.advanced,
-                "codec": self.codec, "audio_lang": self.audio_lang, "sub_langs": self.sub_langs}
+        return {
+            "mode": self.mode,
+            "quality": self.quality,
+            "audio": self.audio,
+            "doc": self.doc,
+            "sb": self.sb,
+            "subs": self.subs,
+            "lang": self.lang,
+            "keyboard": self.keyboard,
+            "translate_to": self.translate_to,
+            "advanced": self.advanced,
+            "codec": self.codec,
+            "audio_lang": self.audio_lang,
+            "sub_langs": self.sub_langs,
+        }
 
     def effective_quality(self, plan: Plan) -> int:
         """Quality shown to / used for this user: capped by plan; 0 (best) only if uncapped."""
@@ -139,10 +174,11 @@ class UserCtx:
     row: dict
     plan: Plan
     settings: UserSettings
-    lang: str = "en"          # resolved language for this user on this bot
+    lang: str = "en"  # resolved language for this user on this bot
 
 
 # --------------------------------------------------------------------------- flood guard
+
 
 class FloodGuard:
     def __init__(self, limit: int = 10, window: float = 10.0) -> None:
@@ -166,6 +202,7 @@ class FloodGuard:
 
 # --------------------------------------------------------------------------- error reporting
 
+
 class ErrorReporter:
     """Log unexpected exceptions (they show up in /logs). Nothing is posted to any chat."""
 
@@ -176,7 +213,9 @@ class ErrorReporter:
     @staticmethod
     def signature(exc: BaseException) -> str:
         frames = traceback.extract_tb(exc.__traceback__)
-        where = f"{frames[-1].filename.rsplit('/', 1)[-1].rsplit(chr(92), 1)[-1]}:{frames[-1].lineno}" if frames else "?"
+        where = (
+            f"{frames[-1].filename.rsplit('/', 1)[-1].rsplit(chr(92), 1)[-1]}:{frames[-1].lineno}" if frames else "?"
+        )
         return f"{type(exc).__name__}@{where}"
 
     async def report(self, exc: BaseException, where: str = "") -> None:
@@ -184,6 +223,7 @@ class ErrorReporter:
 
 
 # --------------------------------------------------------------------------- context
+
 
 class Ctx:
     def __init__(
@@ -203,7 +243,7 @@ class Ctx:
         self.scheduler = Scheduler(cfg.max_concurrent_jobs)
         self.inflight = Inflight()
         self.sessions = SessionStore()
-        self._tags: dict[tuple[int, str], tuple[float, list[str]]] = {}   # (user, url) -> #tags, 30 min
+        self._tags: dict[tuple[int, str], tuple[float, list[str]]] = {}  # (user, url) -> #tags, 30 min
         self.user_jobs = UserJobs()
         self.flood = FloodGuard(limit=cfg.flood_ungranted, window=cfg.flood_window)
         self.errors = ErrorReporter(self)
@@ -215,10 +255,10 @@ class Ctx:
         self._activities = 0
         self._workers: set[asyncio.Task[Any]] = set()
         self.working_dirs: set[Path] = set()
-        self.subs: Any = None                  # Subscriptions, set by app.build_app
-        self.health: Any = None                # Health, set by app.build_app
+        self.subs: Any = None  # Subscriptions, set by app.build_app
+        self.health: Any = None  # Health, set by app.build_app
         self._user_rows: dict[int, tuple[float, dict]] = {}
-        self.revoked: set[int] = set()   # /revoke'd since start: queued work for them is refused
+        self.revoked: set[int] = set()  # /revoke'd since start: queued work for them is refused
         self._cut_wait: dict[int, tuple[str, str, int, float]] = {}  # uid -> (url, kind, msg id, expiry monotonic)
 
     # ---- "Clip" button: the user's next message with a time range cuts this link -------------
@@ -232,8 +272,9 @@ class Ctx:
         hit = self._tags.get((user_id, url))
         return hit[1] if hit and time.monotonic() - hit[0] < 1800 else []
 
-    def set_cut_wait(self, user_id: int, url: str, kind: str, msg_id: int,
-                     ttl: float = 600.0) -> tuple[str, str, int, float]:
+    def set_cut_wait(
+        self, user_id: int, url: str, kind: str, msg_id: int, ttl: float = 600.0
+    ) -> tuple[str, str, int, float]:
         item = self._cut_wait[user_id] = (url, kind, msg_id, time.monotonic() + ttl)
         if len(self._cut_wait) > 5000:
             now = time.monotonic()
@@ -284,7 +325,11 @@ class Ctx:
         return await self.wait_for_worker(extract(), timeout)
 
     async def wait_for_worker(
-        self, work: Coroutine[Any, Any, T], timeout: float, *, abandon: Callable[[], None] | None = None,
+        self,
+        work: Coroutine[Any, Any, T],
+        timeout: float,
+        *,
+        abandon: Callable[[], None] | None = None,
         cleanup: Callable[[], None] | None = None,
     ) -> T:
         # A thread can keep running after its caller stops waiting. Retain the actual task until
@@ -312,8 +357,9 @@ class Ctx:
         if getattr(req, "quiet", False) or self.db is None:
             return False
         try:
-            await self.db.pending_add(req.user.id, req.chat_id, req.url, req.choice.token(), req.reply_to,
-                                      req.extra_opts, req.meta)
+            await self.db.pending_add(
+                req.user.id, req.chat_id, req.url, req.choice.token(), req.reply_to, req.extra_opts, req.meta
+            )
             if hasattr(req, "resaved"):
                 req.resaved = True
             return True
@@ -334,12 +380,14 @@ class Ctx:
             await asyncio.sleep(min(0.5, max(0.0, deadline - time.monotonic())))
         self.drain_finished = True
         left = self.user_jobs.all()
+
         async def notify(job: Job) -> None:
             try:
                 saved = job.resume is not None and await self.save_pending(job.resume)
                 with use_lang(job.lang):
                     await asyncio.wait_for(
-                        self.send(job.chat_id, texts.error_text("interrupted_resume" if saved else "interrupted")), 10)
+                        self.send(job.chat_id, texts.error_text("interrupted_resume" if saved else "interrupted")), 10
+                    )
             except Exception:  # noqa: BLE001
                 log.debug("could not tell someone about the interrupted job", exc_info=True)
 
@@ -387,7 +435,7 @@ class Ctx:
         if row is None:
             row = await self.db.get_user(uid)
             if row is None and uid not in self.cfg.admin_ids:
-                row = {}   # never granted: don't store a stranger's name (the access gate refuses them)
+                row = {}  # never granted: don't store a stranger's name (the access gate refuses them)
             elif row is None or row.get("username") != username or row.get("first_name") != first:
                 await self.db.upsert_user(uid, username, first)
                 row = await self.db.get_user(uid)
@@ -421,9 +469,15 @@ class Ctx:
         client = self._client()
 
         async def go(reply: int | None) -> Any:
-            return await with_flood_retry(lambda: client.send_message(
-                chat_id, text, reply_markup=markup, link_preview_options=_NO_PREVIEW,
-                reply_parameters=ReplyParameters(message_id=reply) if reply else None))
+            return await with_flood_retry(
+                lambda: client.send_message(
+                    chat_id,
+                    text,
+                    reply_markup=markup,
+                    link_preview_options=_NO_PREVIEW,
+                    reply_parameters=ReplyParameters(message_id=reply) if reply else None,
+                )
+            )
 
         try:
             return await go(reply_to)
@@ -435,8 +489,11 @@ class Ctx:
     async def edit(self, chat_id: int, msg_id: int, text: str, markup: Any = None) -> bool:
         client = self._client()
         try:
-            await with_flood_retry(lambda: client.edit_message_text(
-                chat_id, msg_id, text, reply_markup=markup, link_preview_options=_NO_PREVIEW))
+            await with_flood_retry(
+                lambda: client.edit_message_text(
+                    chat_id, msg_id, text, reply_markup=markup, link_preview_options=_NO_PREVIEW
+                )
+            )
             return True
         except tg_errors.MessageNotModified:
             return True
@@ -455,8 +512,14 @@ class Ctx:
             log.debug("delete failed", exc_info=True)
 
     async def send_error(
-        self, chat_id: int, code: str, *, reply_to: int | None = None, edit_msg_id: int | None = None,
-        text: str | None = None, markup: Any = None,
+        self,
+        chat_id: int,
+        code: str,
+        *,
+        reply_to: int | None = None,
+        edit_msg_id: int | None = None,
+        text: str | None = None,
+        markup: Any = None,
     ) -> None:
         """Show a friendly error (with the given buttons, if any), editing a status message if given.
 

@@ -37,13 +37,37 @@ from .user_args import _FORBIDDEN_KEYS
 
 log = logging.getLogger("bot.downloader")
 
+
 class FetchMixin:
-    async def download(self, url: str, choice: Choice, *, info: MediaInfo | None, max_bytes: int, max_height: int,
-                       extra_opts: dict | None, progress: ProgressState, cancel: threading.Event,
-                       job_dir: Path) -> DownloadResult:
+    async def download(
+        self,
+        url: str,
+        choice: Choice,
+        *,
+        info: MediaInfo | None,
+        max_bytes: int,
+        max_height: int,
+        extra_opts: dict | None,
+        progress: ProgressState,
+        cancel: threading.Event,
+        job_dir: Path,
+    ) -> DownloadResult:
         loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(self._dl_pool, functools.partial(
-            self._download_sync, url, choice, info, max_bytes, max_height, extra_opts, progress, cancel, Path(job_dir)))
+        return await loop.run_in_executor(
+            self._dl_pool,
+            functools.partial(
+                self._download_sync,
+                url,
+                choice,
+                info,
+                max_bytes,
+                max_height,
+                extra_opts,
+                progress,
+                cancel,
+                Path(job_dir),
+            ),
+        )
 
     def _download_sync(self, url, choice, info, max_bytes, max_height, extra_opts, progress, cancel, job_dir):
         youtubemusic.reject_drm(url)
@@ -58,16 +82,42 @@ class FetchMixin:
         err: UserFacingError
         while True:
             try:
-                res = self._attempt(url, choice, info, max_bytes, max_height, extra_opts, progress, cancel,
-                                    job_dir, youtube=youtube, proxy=proxy, use_aria=use_aria)
-                log.info("download ok %s [%s] in %.1fs, %d file(s), %d bytes", url, choice.token(),
-                         time.monotonic() - t0, len(res.files), res.total_size)
+                res = self._attempt(
+                    url,
+                    choice,
+                    info,
+                    max_bytes,
+                    max_height,
+                    extra_opts,
+                    progress,
+                    cancel,
+                    job_dir,
+                    youtube=youtube,
+                    proxy=proxy,
+                    use_aria=use_aria,
+                )
+                log.info(
+                    "download ok %s [%s] in %.1fs, %d file(s), %d bytes",
+                    url,
+                    choice.token(),
+                    time.monotonic() - t0,
+                    len(res.files),
+                    res.total_size,
+                )
                 return res
             except BaseException as e:  # noqa: BLE001
-                err = UserFacingError("cancelled", "cancelled by user") if cancel.is_set() else map_error(e, youtube=youtube)
+                err = (
+                    UserFacingError("cancelled", "cancelled by user")
+                    if cancel.is_set()
+                    else map_error(e, youtube=youtube)
+                )
                 detail = getattr(err, "detail", "")
-                if (err.code in ("bot_check", "geo") and not tried_fallback and self.cfg.fallback_proxy
-                        and self.cfg.fallback_proxy != proxy):
+                if (
+                    err.code in ("bot_check", "geo")
+                    and not tried_fallback
+                    and self.cfg.fallback_proxy
+                    and self.cfg.fallback_proxy != proxy
+                ):
                     tried_fallback, proxy = True, self.cfg.fallback_proxy
                     log.info("download: %s on %s, retrying via fallback proxy", err.code, url)
                     self._clear_dir(job_dir)
@@ -99,8 +149,22 @@ class FetchMixin:
                 with contextlib.suppress(OSError):
                     p.unlink()
 
-    def _attempt(self, url, choice, info, max_bytes, max_height, extra_opts, progress, cancel, job_dir, *,
-                 youtube, proxy, use_aria) -> DownloadResult:
+    def _attempt(
+        self,
+        url,
+        choice,
+        info,
+        max_bytes,
+        max_height,
+        extra_opts,
+        progress,
+        cancel,
+        job_dir,
+        *,
+        youtube,
+        proxy,
+        use_aria,
+    ) -> DownloadResult:
         cookiefile = self.cookies.job_cookiefile(job_dir)
         opts = self._common_opts(youtube=youtube, proxy=proxy, cookiefile=cookiefile, url=url)
         opts.update(self._build_format_opts(choice, info, max_bytes, max_height, youtube))
@@ -108,7 +172,9 @@ class FetchMixin:
         # aria2c can't use SOCKS proxies (it would fail, or worse, connect directly): yt-dlp's own downloader then
         if use_aria and self._aria2c and not (proxy or "").lower().startswith("socks"):
             opts["external_downloader"] = {"http": self._aria2c}
-            opts["external_downloader_args"] = {"aria2c": ["-x16", "-s16", "-k1M", "--file-allocation=none", "--summary-interval=0", "--quiet=true"]}
+            opts["external_downloader_args"] = {
+                "aria2c": ["-x16", "-s16", "-k1M", "--file-allocation=none", "--summary-interval=0", "--quiet=true"]
+            }
         # user extra args (already validated by parse_user_args)
         extra = copy.copy(extra_opts) if extra_opts else {}
         user_pps = extra.pop("postprocessors", None)
@@ -117,7 +183,9 @@ class FetchMixin:
             extra.pop(k, None)
         if user_pps:
             keys = {p.get("key") for p in user_pps}
-            opts["postprocessors"] = [p for p in opts.get("postprocessors", []) if p.get("key") not in keys] + list(user_pps)
+            opts["postprocessors"] = [p for p in opts.get("postprocessors", []) if p.get("key") not in keys] + list(
+                user_pps
+            )
         opts.update(extra)
 
         live_rejected = threading.Event()
@@ -186,18 +254,19 @@ class FetchMixin:
         opts["match_filter"] = match_filter
         opts["outtmpl"] = {"default": "%(id).60s.%(ext)s"}
         opts["paths"] = {"home": str(job_dir), "temp": str(job_dir)}
-        opts["postprocessor_args"] = pp_hardening_args()   # merges, audio extraction, embeds: local media only
+        opts["postprocessor_args"] = pp_hardening_args()  # merges, audio extraction, embeds: local media only
 
         poller_stop = threading.Event()
         poller = None
         if use_aria and self._aria2c:  # aria2c reports no progress to yt-dlp: watch the .part files
-            poller = threading.Thread(target=self._poll_parts,
-                                      args=(job_dir, progress, poller_stop, info, cancel, hard_cap, size_exceeded),
-                                      daemon=True)
+            poller = threading.Thread(
+                target=self._poll_parts,
+                args=(job_dir, progress, poller_stop, info, cancel, hard_cap, size_exceeded),
+                daemon=True,
+            )
             poller.start()
 
-        fresh = (info is not None and not info.is_playlist and info.raw
-                 and time.time() - info.fetched_at < INFO_MAX_AGE)
+        fresh = info is not None and not info.is_playlist and info.raw and time.time() - info.fetched_at < INFO_MAX_AGE
         if info is not None and info.is_live:
             raise UserFacingError("live", "livestream")
         progress.phase = "starting"
@@ -207,13 +276,31 @@ class FetchMixin:
                 thumb.ydl = ydl
                 if choice.kind == "video" and max_bytes and "format" not in extra:
                     self._install_size_selector(
-                        ydl, min(choice.height or 99999, max_height or 99999), max_bytes,
-                        info.duration if info is not None else None, job_state, section_bounds(choice.section))
+                        ydl,
+                        min(choice.height or 99999, max_height or 99999),
+                        max_bytes,
+                        info.duration if info is not None else None,
+                        job_state,
+                        section_bounds(choice.section),
+                    )
                 if fresh:
                     try:
                         raw = yt_dlp.YoutubeDL.sanitize_info(info.raw, True)  # deep copy w/o per-download state
-                        result = (self._cobalt_download(ydl, url, choice, max_bytes, max_height, progress, cancel, job_dir, extra_opts=extra_opts)
-                                  if raw.get("_mirror") == "cobalt" else ydl.process_ie_result(raw, download=True))
+                        result = (
+                            self._cobalt_download(
+                                ydl,
+                                url,
+                                choice,
+                                max_bytes,
+                                max_height,
+                                progress,
+                                cancel,
+                                job_dir,
+                                extra_opts=extra_opts,
+                            )
+                            if raw.get("_mirror") == "cobalt"
+                            else ydl.process_ie_result(raw, download=True)
+                        )
                     except DownloadCancelled:
                         raise
                     except Exception as e:  # noqa: BLE001
@@ -224,9 +311,26 @@ class FetchMixin:
                             provider_stats.record(info.raw.get("_mirror") or "yt-dlp", "file", False)
                         if info.raw.get("_mirror") and info.raw.get("_mirror") != "cobalt" and self.cobalt:
                             self._clear_dir(job_dir)
-                            result = self._cobalt_download(ydl, url, choice, max_bytes, max_height, progress,
-                                                           cancel, job_dir, extra_opts=extra_opts)
-                        elif mapped.code in ("unsupported", "private", "drm", "login_required", "bot_check", "geo", "live"):
+                            result = self._cobalt_download(
+                                ydl,
+                                url,
+                                choice,
+                                max_bytes,
+                                max_height,
+                                progress,
+                                cancel,
+                                job_dir,
+                                extra_opts=extra_opts,
+                            )
+                        elif mapped.code in (
+                            "unsupported",
+                            "private",
+                            "drm",
+                            "login_required",
+                            "bot_check",
+                            "geo",
+                            "live",
+                        ):
                             raise
                         if result is None:
                             log.info("info reuse failed (%s), re-extracting: %s", type(e).__name__, str(e)[:200])
@@ -250,16 +354,41 @@ class FetchMixin:
                         self._clear_dir(job_dir)
                         files_state.clear()
                         try:
-                            result = (self._cobalt_download(ydl, url, choice, max_bytes, max_height, progress, cancel, job_dir, extra_opts=extra_opts)
-                                      if mirror.get("_mirror") == "cobalt" else ydl.process_ie_result(mirror, download=True))
+                            result = (
+                                self._cobalt_download(
+                                    ydl,
+                                    url,
+                                    choice,
+                                    max_bytes,
+                                    max_height,
+                                    progress,
+                                    cancel,
+                                    job_dir,
+                                    extra_opts=extra_opts,
+                                )
+                                if mirror.get("_mirror") == "cobalt"
+                                else ydl.process_ie_result(mirror, download=True)
+                            )
                         except Exception:
                             # A fixer may extract successfully but fail when the actual file is fetched.
                             if mirror.get("_mirror") == "cobalt" or not self.cobalt or cancel.is_set():
                                 raise
                             provider_stats.record(mirror.get("_mirror") or "mirror", "file", False)
                             self._clear_dir(job_dir)
-                            result = self._cobalt_download(ydl, url, choice, max_bytes, max_height, progress, cancel, job_dir, extra_opts=extra_opts)
-                if result and not cancel.is_set():  # thumbnail needs the live ydl (proxy/cookies); normally already done
+                            result = self._cobalt_download(
+                                ydl,
+                                url,
+                                choice,
+                                max_bytes,
+                                max_height,
+                                progress,
+                                cancel,
+                                job_dir,
+                                extra_opts=extra_opts,
+                            )
+                if (
+                    result and not cancel.is_set()
+                ):  # thumbnail needs the live ydl (proxy/cookies); normally already done
                     first = self._walk_results(result)
                     thumb.kick(first[0] if first else result)
                     thumb.result()
@@ -296,14 +425,21 @@ class FetchMixin:
         needle = str(job_dir)
         try:
             if os.name == "nt":
-                ps = ("Get-CimInstance Win32_Process -Filter \"Name='aria2c.exe'\" | "
-                      f"Where-Object {{ $_.CommandLine -and $_.CommandLine.Contains('{needle.replace(chr(39), chr(39) * 2)}') }} | "
-                      "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
-                subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                               capture_output=True, timeout=20, creationflags=_NO_WINDOW)
+                ps = (
+                    "Get-CimInstance Win32_Process -Filter \"Name='aria2c.exe'\" | "
+                    f"Where-Object {{ $_.CommandLine -and $_.CommandLine.Contains('{needle.replace(chr(39), chr(39) * 2)}') }} | "
+                    "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
+                )
+                subprocess.run(
+                    ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                    capture_output=True,
+                    timeout=20,
+                    creationflags=_NO_WINDOW,
+                )
             else:
                 # match the folder literally (pkill would read it as a pattern: brackets in a path break it)
                 import signal
+
                 for pid in os.listdir("/proc"):
                     if not pid.isdigit():
                         continue
@@ -312,8 +448,11 @@ class FetchMixin:
                             argv = fh.read().split(b"\0")
                     except OSError:
                         continue
-                    if argv and os.path.basename(argv[0]).startswith(b"aria2c") and \
-                            any(needle.encode() in a for a in argv[1:]):
+                    if (
+                        argv
+                        and os.path.basename(argv[0]).startswith(b"aria2c")
+                        and any(needle.encode() in a for a in argv[1:])
+                    ):
                         try:
                             os.kill(int(pid), signal.SIGKILL)
                         except OSError:
@@ -322,15 +461,23 @@ class FetchMixin:
             log.debug("could not kill aria2c: %s", e)
 
     @classmethod
-    def _poll_parts(cls, job_dir: Path, progress: ProgressState, stop: threading.Event, info: MediaInfo | None,
-                    cancel: threading.Event, hard_cap: int = 0, size_exceeded: threading.Event | None = None):
+    def _poll_parts(
+        cls,
+        job_dir: Path,
+        progress: ProgressState,
+        stop: threading.Event,
+        info: MediaInfo | None,
+        cancel: threading.Event,
+        hard_cap: int = 0,
+        size_exceeded: threading.Event | None = None,
+    ):
         """aria2c reports no progress to yt-dlp: derive it from the growing .part files; honour cancellation
         and the absolute disk ceiling (aria2c never calls our progress hook, so the cap is enforced here)."""
         last, last_t = 0, time.monotonic()
         if info is not None and progress.total is None:
             ests = list(info.size_estimates.values())
             progress.total = max(ests) if ests else None
-        stopping = False   # once cancelled or over the cap, keep killing: aria2c may start only later
+        stopping = False  # once cancelled or over the cap, keep killing: aria2c may start only later
         tick = 0
         while not stop.wait(0.5):
             tick += 1

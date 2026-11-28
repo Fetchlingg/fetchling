@@ -53,9 +53,7 @@ class CacheMixin:
         length = len(key_prefix)
 
         async def fn(conn: aiosqlite.Connection) -> int:
-            rowcount, _ = await _run(
-                conn, "DELETE FROM cache WHERE substr(key, 1, ?) = ?", (length, key_prefix)
-            )
+            rowcount, _ = await _run(conn, "DELETE FROM cache WHERE substr(key, 1, ?) = ?", (length, key_prefix))
             return rowcount
 
         return await self._tx(fn)

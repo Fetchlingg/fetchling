@@ -132,11 +132,11 @@ def test_make_zip_dedup_and_cap(tmp_path):
 @pytest.mark.skipif(not (shutil.which("7z") or shutil.which("7zz")), reason="no 7z binary")
 def test_7z_roundtrip(tmp_path):
     import subprocess
+
     src = tmp_path / "src"
     src.mkdir()
     (src / "a.txt").write_text("hello")
     archive = tmp_path / "a.7z"
-    subprocess.run([archives._seven_zip(), "a", str(archive), str(src / "a.txt")],
-                   check=True, capture_output=True)
+    subprocess.run([archives._seven_zip(), "a", str(archive), str(src / "a.txt")], check=True, capture_output=True)
     files = extract(archive, tmp_path / "out", max_total_bytes=BIG)
     assert [p.name for p in files] == ["a.txt"]

@@ -20,6 +20,7 @@ from .sites import _chrome_impersonate_target, _is_reddit_host
 
 log = logging.getLogger("bot.downloader")
 
+
 def _deep_merge(base: dict, over: dict) -> dict:
     out = dict(base)
     for k, v in over.items():
@@ -63,7 +64,7 @@ def direct_candidate(res: dict | None, limit: int) -> tuple[str | None, dict | N
     headers = {k.lower() for k in (f.get("http_headers") or {})}
     if any(h in headers for h in _DIRECT_BAD_HEADERS) or f.get("cookies"):
         return None, None, "needs cookies"
-    size = int(f.get("filesize") or 0)   # an estimate (bitrate x duration) can be far off: exact sizes only
+    size = int(f.get("filesize") or 0)  # an estimate (bitrate x duration) can be far off: exact sizes only
     if not size:
         return None, None, "size not exact"
     if size > limit:
@@ -106,22 +107,39 @@ def _heights_and_sizes(info: dict) -> tuple[list[int], bool, dict[int, int]]:
     duration = info.get("duration")
     vf = [f for f in formats if _is_vfmt(f) and _res(f)]
     heights = sorted({_res(f) for f in vf}, reverse=True)
-    has_video = bool(vf) or any(_is_vfmt(f) for f in formats) or (
-        not formats and (info.get("vcodec") not in (None, "none") or bool(info.get("height"))
-                         or f".{info.get('ext', '')}" in VIDEO_EXTS))
+    has_video = (
+        bool(vf)
+        or any(_is_vfmt(f) for f in formats)
+        or (
+            not formats
+            and (
+                info.get("vcodec") not in (None, "none")
+                or bool(info.get("height"))
+                or f".{info.get('ext', '')}" in VIDEO_EXTS
+            )
+        )
+    )
     if not heights and _res(info):
         heights = [_res(info)]
     audio = [f for f in formats if _is_afmt_only(f)]
     best_a = None
     if audio:
-        best_a = max(audio, key=lambda f: (str(f.get("acodec", "")).startswith("mp4a"), f.get("abr") or f.get("tbr") or 0))
+        best_a = max(
+            audio, key=lambda f: (str(f.get("acodec", "")).startswith("mp4a"), f.get("abr") or f.get("tbr") or 0)
+        )
     a_size = (_fsize(best_a, duration) or 0) if best_a else 0
     est: dict[int, int] = {}
     for h in heights:
         cands = [f for f in vf if _res(f) == h]
-        best = max(cands, key=lambda f: (
-            str(f.get("vcodec", "")).startswith(("avc1", "h264")), f.get("ext") == "mp4",
-            bool(f.get("filesize") or f.get("filesize_approx")), f.get("tbr") or 0))
+        best = max(
+            cands,
+            key=lambda f: (
+                str(f.get("vcodec", "")).startswith(("avc1", "h264")),
+                f.get("ext") == "mp4",
+                bool(f.get("filesize") or f.get("filesize_approx")),
+                f.get("tbr") or 0,
+            ),
+        )
         v = _fsize(best, duration)
         if v is None:
             continue
@@ -180,18 +198,28 @@ class OptionsMixin:
         if youtube and self.cfg.youtube_proxy:
             return self.cfg.youtube_proxy
         pool = tuple(getattr(self.cfg, "proxy_pool", ()) or ())
-        if pool:   # each download takes the next proxy (a different address)
+        if pool:  # each download takes the next proxy (a different address)
             self._pool_i = (getattr(self, "_pool_i", -1) + 1) % len(pool)
             return pool[self._pool_i]
         return self.cfg.proxy
 
-    def _common_opts(self, *, youtube: bool, proxy: str | None, cookiefile: Path | None, url: str | None = None) -> dict:
+    def _common_opts(
+        self, *, youtube: bool, proxy: str | None, cookiefile: Path | None, url: str | None = None
+    ) -> dict:
         cfg = self.cfg
         opts: dict[str, Any] = {
             "concurrent_fragment_downloads": cfg.concurrent_fragments,
-            "retries": 5, "fragment_retries": 10, "file_access_retries": 3, "socket_timeout": 20,
-            "noprogress": True, "quiet": True, "no_warnings": True, "overwrites": True,
-            "windowsfilenames": True, "restrictfilenames": True, "updatetime": False,
+            "retries": 5,
+            "fragment_retries": 10,
+            "file_access_retries": 3,
+            "socket_timeout": 20,
+            "noprogress": True,
+            "quiet": True,
+            "no_warnings": True,
+            "overwrites": True,
+            "windowsfilenames": True,
+            "restrictfilenames": True,
+            "updatetime": False,
             "color": {"stdout": "never", "stderr": "never"},
             "cachedir": str(Path(cfg.data_dir) / "yt-dlp-cache"),
         }
@@ -215,12 +243,17 @@ class OptionsMixin:
         opts.pop("plugin_dirs", None)
         if url and _is_reddit_host(url) and "impersonate" not in opts:
             target = _chrome_impersonate_target()
-            if target is not None:  # reddit answers 403 to datacenter IPs unless the TLS fingerprint looks like a browser
+            if (
+                target is not None
+            ):  # reddit answers 403 to datacenter IPs unless the TLS fingerprint looks like a browser
                 opts["impersonate"] = target
         if youtube:
             ea = dict(opts.get("extractor_args") or {})
             if cfg.pot_provider_url:
-                ea["youtubepot-bgutilhttp"] = {**ea.get("youtubepot-bgutilhttp", {}), "base_url": [cfg.pot_provider_url]}
+                ea["youtubepot-bgutilhttp"] = {
+                    **ea.get("youtubepot-bgutilhttp", {}),
+                    "base_url": [cfg.pot_provider_url],
+                }
             else:
                 # no PO-token provider configured: the installed bgutil plugin would still ping 127.0.0.1:4416 and a
                 # refused localhost connect costs ~2 s on Windows. Tell the extractor not to ask for PO tokens at all.
@@ -230,8 +263,9 @@ class OptionsMixin:
             opts["extractor_args"] = ea
         return opts
 
-    def _install_size_selector(self, ydl, cap: int, max_bytes: int, duration_hint: float | None,
-                               job: dict, section: tuple[float, float] | None) -> None:
+    def _install_size_selector(
+        self, ydl, cap: int, max_bytes: int, duration_hint: float | None, job: dict, section: tuple[float, float] | None
+    ) -> None:
         """Replace yt-dlp's format selector by a wrapper that first drops every video format taller than the
         height that fits ``max_bytes`` (estimated from filesize / filesize_approx / tbr*duration - m3u8 formats
         have no size, which defeats ``[filesize<?N]`` filters), then lets the stock "bv*+ba/b" selector (with our
@@ -252,8 +286,13 @@ class OptionsMixin:
                 est = {h: int(whole[h] * scale) for h in whole}
             chosen = _pick_height(heights, est, cap, max_bytes)
             if chosen is not None and heights and chosen != min(cap, heights[0]):
-                log.info("size cap: height %s -> %s (limit %d bytes, est %s)", min(cap, heights[0]), chosen,
-                         max_bytes, est.get(chosen))
+                log.info(
+                    "size cap: height %s -> %s (limit %d bytes, est %s)",
+                    min(cap, heights[0]),
+                    chosen,
+                    max_bytes,
+                    est.get(chosen),
+                )
             if chosen is not None:
                 formats = [f for f in formats if not (_is_vfmt(f) and _res(f) > chosen)]
             return inner({**ctx, "formats": formats})
@@ -269,8 +308,9 @@ class OptionsMixin:
             langs.append(".*-orig")
         return langs
 
-    def _build_format_opts(self, choice: Choice, info: MediaInfo | None, max_bytes: int, max_height: int,
-                           youtube: bool) -> dict:
+    def _build_format_opts(
+        self, choice: Choice, info: MediaInfo | None, max_bytes: int, max_height: int, youtube: bool
+    ) -> dict:
         o: dict[str, Any] = {}
         pps: list[dict] = []
         sb = choice.sponsorblock and youtube and not choice.section
@@ -278,9 +318,10 @@ class OptionsMixin:
             codec = choice.audio_fmt
             # m4a source for everything but opus: AAC copies straight into m4a, decodes fast for mp3/flac, and
             # (unlike webm/opus) ffmpeg section cuts of DASH m4a keep correct durations.
-            o["format"] = ("bestaudio[acodec=opus]/bestaudio/best" if codec == "opus"
-                           else "bestaudio[ext=m4a]/bestaudio/best")
-            if choice.alang:   # a dubbed track: that language first, the usual pick otherwise
+            o["format"] = (
+                "bestaudio[acodec=opus]/bestaudio/best" if codec == "opus" else "bestaudio[ext=m4a]/bestaudio/best"
+            )
+            if choice.alang:  # a dubbed track: that language first, the usual pick otherwise
                 o["format"] = f"ba[language={choice.alang}]/" + o["format"]
             o["fixup"] = "never"
             ep = {"key": "FFmpegExtractAudio", "preferredcodec": codec, "nopostoverwrites": False}
@@ -292,7 +333,8 @@ class OptionsMixin:
             vsort = {"av1": "vcodec:av01", "vp9": "vcodec:vp9"}.get(choice.codec, "vcodec:h264")
             sort = [f"res:{cap}" if cap < 99999 else "res", vsort, "acodec:aac", "ext:mp4:m4a"]
             from .. import formats
-            if choice.mkv:   # every audio language (up to 4) and the chosen subtitles in one MKV
+
+            if choice.mkv:  # every audio language (up to 4) and the chosen subtitles in one MKV
                 langs = [a["code"] for a in formats.audio_languages(info.raw if info else {})][:4]
                 o["format"] = formats.multi_audio_selector(cap if cap < 99999 else 0, langs, choice.codec)
                 o["allow_multiple_audio_streams"] = True
@@ -306,18 +348,34 @@ class OptionsMixin:
             o["format_sort"] = sort
             if choice.subs or choice.mkv:
                 langs = choice.slangs.split("+") if choice.slangs else self._sub_langs(info)
-                o.update(writesubtitles=True, writeautomaticsub=True, subtitleslangs=langs,
-                         subtitlesformat="srt/vtt/best")
+                o.update(
+                    writesubtitles=True, writeautomaticsub=True, subtitleslangs=langs, subtitlesformat="srt/vtt/best"
+                )
                 pps.append({"key": "FFmpegEmbedSubtitle", "already_have_subtitle": False})
-            if choice.mkv:   # name every audio track's language, so players show "Deutsch" instead of "Track 3"
-                pps.append({"key": "FFmpegMetadata", "add_metadata": True, "add_chapters": False,
-                            "add_infojson": False})
+            if choice.mkv:  # name every audio track's language, so players show "Deutsch" instead of "Track 3"
+                pps.append(
+                    {"key": "FFmpegMetadata", "add_metadata": True, "add_chapters": False, "add_infojson": False}
+                )
         if sb:
-            pps.insert(0, {"key": "SponsorBlock", "categories": set(SB_CATEGORIES),
-                           "api": "https://sponsor.ajay.app", "when": "after_filter"})
-            pps.append({"key": "ModifyChapters", "remove_chapters_patterns": [],
-                        "remove_sponsor_segments": set(SB_CATEGORIES), "remove_ranges": [],
-                        "sponsorblock_chapter_title": "[SponsorBlock]: %(category_names)l", "force_keyframes": False})
+            pps.insert(
+                0,
+                {
+                    "key": "SponsorBlock",
+                    "categories": set(SB_CATEGORIES),
+                    "api": "https://sponsor.ajay.app",
+                    "when": "after_filter",
+                },
+            )
+            pps.append(
+                {
+                    "key": "ModifyChapters",
+                    "remove_chapters_patterns": [],
+                    "remove_sponsor_segments": set(SB_CATEGORIES),
+                    "remove_ranges": [],
+                    "sponsorblock_chapter_title": "[SponsorBlock]: %(category_names)l",
+                    "force_keyframes": False,
+                }
+            )
         if choice.section:
             a, b = section_bounds(choice.section)  # type: ignore[misc]
             o["download_ranges"] = download_range_func([], [(a, b)])

@@ -29,9 +29,9 @@ from .util import flood_seconds
 
 log = logging.getLogger(__name__)
 
-PART_SIZE = 512 * 1024              # Telegram's maximum part size
-FAST_MIN_SIZE = 1 * 1024 * 1024     # tiny files (thumbnails...): the stock path is fine
-BIG_FILE = 10 * 1024 * 1024         # above this Telegram wants SaveBigFilePart; below, SaveFilePart + md5
+PART_SIZE = 512 * 1024  # Telegram's maximum part size
+FAST_MIN_SIZE = 1 * 1024 * 1024  # tiny files (thumbnails...): the stock path is fine
+BIG_FILE = 10 * 1024 * 1024  # above this Telegram wants SaveBigFilePart; below, SaveFilePart + md5
 PART_RETRIES = 4
 
 
@@ -107,10 +107,21 @@ class FastClient(Client):
         return await super().stop(*args, **kwargs)
 
     # ------------------------------------------------------------------ save_file override
-    async def save_file(self, path: Any, file_id: int | None = None, file_part: int = 0,
-                        progress: Callable | None = None, progress_args: tuple = ()) -> Any:
-        fast = (path is not None and file_id is None and file_part == 0 and self.upload_connections > 1
-                and isinstance(path, (str, os.PathLike)))
+    async def save_file(
+        self,
+        path: Any,
+        file_id: int | None = None,
+        file_part: int = 0,
+        progress: Callable | None = None,
+        progress_args: tuple = (),
+    ) -> Any:
+        fast = (
+            path is not None
+            and file_id is None
+            and file_part == 0
+            and self.upload_connections > 1
+            and isinstance(path, (str, os.PathLike))
+        )
         if fast:
             try:
                 fast = os.path.getsize(path) > FAST_MIN_SIZE
@@ -152,9 +163,13 @@ class FastClient(Client):
                     if item is None:
                         return
                     idx, chunk = item
-                    rpc = (raw.functions.upload.SaveBigFilePart(
-                        file_id=fid, file_part=idx, file_total_parts=total_parts, bytes=chunk) if big
-                        else raw.functions.upload.SaveFilePart(file_id=fid, file_part=idx, bytes=chunk))
+                    rpc = (
+                        raw.functions.upload.SaveBigFilePart(
+                            file_id=fid, file_part=idx, file_total_parts=total_parts, bytes=chunk
+                        )
+                        if big
+                        else raw.functions.upload.SaveFilePart(file_id=fid, file_part=idx, bytes=chunk)
+                    )
                     for attempt in range(PART_RETRIES):
                         try:
                             ok = await sess.invoke(rpc)
@@ -165,8 +180,13 @@ class FastClient(Client):
                             if attempt == PART_RETRIES - 1:
                                 raise
                             await asyncio.sleep(flood_seconds(e) + 0.5)
-                        except (OSError, TimeoutError, asyncio.TimeoutError, RuntimeError,
-                                tg_errors.InternalServerError):
+                        except (
+                            OSError,
+                            TimeoutError,
+                            asyncio.TimeoutError,
+                            RuntimeError,
+                            tg_errors.InternalServerError,
+                        ):
                             if attempt == PART_RETRIES - 1:
                                 raise
                             await asyncio.sleep(0.5 * (attempt + 1))
@@ -181,7 +201,8 @@ class FastClient(Client):
                     await progress(done, size, *progress_args)
                 else:
                     await asyncio.get_running_loop().run_in_executor(
-                    self.executor, lambda: progress(done, size, *progress_args))
+                        self.executor, lambda: progress(done, size, *progress_args)
+                    )
 
             async def producer() -> None:
                 with open(path, "rb") as fp:
@@ -213,8 +234,9 @@ class FastClient(Client):
                 await asyncio.gather(*tasks, return_exceptions=True)
             await report(size)
             dt = max(time.monotonic() - t0, 1e-6)
-            log.info("upload %.1f MB in %.1fs (%.1f MB/s, %d conns)", size / 1048576, dt, size / 1048576 / dt,
-                     len(sessions))
+            log.info(
+                "upload %.1f MB in %.1fs (%.1f MB/s, %d conns)", size / 1048576, dt, size / 1048576 / dt, len(sessions)
+            )
             name = os.path.basename(str(path))
             if big:
                 return raw.types.InputFileBig(id=fid, parts=total_parts, name=name)

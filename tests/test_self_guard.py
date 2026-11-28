@@ -1,4 +1,5 @@
 """The bot's own outgoing messages (e.g. sent through the Bot API with the same token) must never reach other handlers."""
+
 import asyncio
 
 import pytest
@@ -15,6 +16,7 @@ class FakeClient:
         def deco(fn):
             self.registered.append((flt, group, fn))
             return fn
+
         return deco
 
 
@@ -26,7 +28,7 @@ class FakeMessage:
 def test_guard_runs_first_and_stops_propagation():
     c = FakeClient()
     register_self_guard(c)
-    (flt, group, fn), = c.registered
+    ((flt, group, fn),) = c.registered
     assert group < -2  # before the private-bot gate (-2) and every normal handler
     with pytest.raises(StopPropagation):
         asyncio.run(fn(c, FakeMessage()))
