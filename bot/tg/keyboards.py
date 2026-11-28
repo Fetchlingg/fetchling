@@ -342,7 +342,7 @@ def history_clear_kb() -> Markup:
 # --------------------------------------------------------------------------- subscriptions
 
 
-def subs_kb(subs: list[dict]) -> Markup:
+def subs_kb(subs: list[dict], *, targets: bool = False) -> Markup:
     rows = [
         [
             Btn(
@@ -352,6 +352,15 @@ def subs_kb(subs: list[dict]) -> Markup:
         ]
         for s in subs
     ]
+    if targets:
+        changed = []
+        for row, sub in zip(rows, subs):
+            changed.append(row)
+            target = [Btn(_("📬 Choose a chat"), callback_data=f"ft:{sub['id']}")]
+            if sub.get("target_chat_id"):
+                target.append(Btn(_("Send here"), callback_data=f"fp:{sub['id']}"))
+            changed.append(target)
+        rows = changed
     rows.append(menu_row())
     return Markup(rows)
 

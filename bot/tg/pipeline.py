@@ -25,6 +25,7 @@ from . import keyboards as kb
 from . import texts
 from .ctx import UNLIMITED_HEIGHT, Ctx, UserCtx
 from .ctx import access_lost as access_lost
+from .follow_targets import TARGET_ERRORS, DestinationUnavailable
 from .i18n import _, _f
 from .jobs import PRIORITY_NONE, Job, ProgressReporter
 from .pipeline_types import EXTRACT_TIMEOUT as EXTRACT_TIMEOUT
@@ -324,13 +325,21 @@ class Pipeline(PlaylistMixin):
 
     # ------------------------------------------------------------------ cached delivery
     async def send_cached(
-        self, chat_id: int, media: list[dict], markup: Any = None, reply_to: int | None = None, user: Any = None
+        self,
+        chat_id: int,
+        media: list[dict],
+        markup: Any = None,
+        reply_to: int | None = None,
+        user: Any = None,
+        check_destination=None,
     ) -> list[int] | None:
         """Send cached media entries to a chat. Returns the new message ids, or None if Telegram rejects them
         (stale file_id). With `user`, stops as soon as their access ends (a /revoke mid-send)."""
         client = self.ctx.client
 
-        def still_ok() -> None:
+        async def still_ok() -> None:
+            if check_destination is not None:
+                await check_destination()
             if user is not None and access_lost(self.ctx, user):
                 raise UserFacingError("cancelled", "access ended")
 
@@ -346,13 +355,15 @@ class Pipeline(PlaylistMixin):
                 )
             except BLOCKED_ERRORS:
                 raise
-            except tg_errors.RPCError:
+            except tg_errors.RPCError as exc:
+                if check_destination and isinstance(exc, TARGET_ERRORS):
+                    raise DestinationUnavailable() from exc
                 log.warning("cached album rejected", exc_info=True)
                 return None
             return ids if len(ids) == len(media) else None
         ids: list[int] = []
         for i, m in enumerate(media, 1):
-            still_ok()
+            await still_ok()
             mk = markup if i == len(media) else None
             cap = m.get("cap", "")
             try:
@@ -364,7 +375,9 @@ class Pipeline(PlaylistMixin):
                 ids.append(_msg_id(sent))
             except BLOCKED_ERRORS:
                 raise
-            except tg_errors.RPCError:
+            except tg_errors.RPCError as exc:
+                if check_destination and isinstance(exc, TARGET_ERRORS):
+                    raise DestinationUnavailable() from exc
                 log.warning("cached file_id rejected", exc_info=True)
                 return None
         return [i for i in ids if i]
@@ -425,7 +438,7 @@ class Pipeline(PlaylistMixin):
                 share_url=req.url,
                 **self.features_for(info, media[0].get("features")),
             )
-            if (buttons or has_lyrics) and not album
+            if (buttons or has_lyrics) and not album and req.check_destination is None
             else None
         )
         async with self.ctx.track_activity():
@@ -434,7 +447,12 @@ class Pipeline(PlaylistMixin):
                 return "blocked"
             send_media = [{**m, "cap": self._tagged(req, m["cap"])} if m.get("cap") else m for m in media]
             try:
-                ids = await self.send_cached(req.chat_id, send_media, markup, req.reply_to, user=req.user)
+                send_options = {"check_destination": req.check_destination} if req.check_destination else {}
+                ids = await self.send_cached(
+                    req.chat_id, send_media, markup, req.reply_to, user=req.user, **send_options
+                )
+            except DestinationUnavailable:
+                raise
             except UserFacingError as exc:
                 if exc.code == "cancelled":
                     return "blocked"
@@ -544,10 +562,12 @@ class Pipeline(PlaylistMixin):
                 self._check_cancel(job)
                 if info.is_playlist:
                     await self._finish_status(run, delete=True)
-                    await self.show_playlist_card(req, info)
+                    if req.check_destination is None:
+                        await self.show_playlist_card(req, info)
                     return False
                 if info.is_live:
-                    await self.offer_live(req, info)
+                    if req.check_destination is None:
+                        await self.offer_live(req, info)
                     await self._finish_status(run, delete=True)
                     return False
                 if base is None or base.startswith("photos:"):
@@ -565,9 +585,11 @@ class Pipeline(PlaylistMixin):
                 await self.remember(req, key, run.delivered, (req.meta or {}).get("caption") or info.title, choice.kind)
                 await self._finish_status(run, delete=True)
                 return True
+            except DestinationUnavailable:
+                raise
             except asyncio.CancelledError:
                 job.cancel.set()
-                if run is not None:
+                if run is not None and req.check_destination is None:
                     await self._fail_status(run, "cancelled")
                 raise
             except BLOCKED_ERRORS:
@@ -616,11 +638,19 @@ class Pipeline(PlaylistMixin):
         if access_lost(self.ctx, req.user):  # /revoke or the grant ran out while this job waited
             raise UserFacingError("cancelled", "access ended")
 
+    async def _check_delivery(self, req: Req) -> None:
+        self._check_access(req)
+        if req.check_destination is not None:
+            await req.check_destination()
+            self._check_access(req)
+
     async def _open_run(self, req: Req, job: Job, buttons: bool = True, text: str = "") -> Run:
         ctx = self.ctx
         state = ProgressState()
         first = text or texts.render_status(state)
-        msg = await ctx.send(req.chat_id, first, kb.cancel_kb(job.id), req.reply_to)
+        msg = None
+        if req.check_destination is None:
+            msg = await ctx.send(req.chat_id, first, kb.cancel_kb(job.id), req.reply_to)
         status_id = getattr(msg, "id", None)
         client = ctx.client
 
@@ -631,7 +661,7 @@ class Pipeline(PlaylistMixin):
 
         reporter = ProgressReporter(edit, state)
         reporter.mark_sent(first)
-        return Run(req, job, state, reporter, status_id, buttons)
+        return Run(req, job, state, reporter, status_id, buttons and req.check_destination is None)
 
     async def _finish_status(self, run: Run, *, delete: bool) -> None:
         await run.reporter.stop()
@@ -654,7 +684,8 @@ class Pipeline(PlaylistMixin):
         """Run (or join) the download for `key`, delivering to run.req.chat_id. Returns 'sent' or 'shared'.
 
         While it runs, the chat header shows "<bot> is sending a video…" (or audio / file)."""
-        async with chat_action(self.ctx.client, run.req.chat_id, action_for(choice)):
+        action = action_for(choice) if run.req.check_destination is None else None
+        async with chat_action(self.ctx.client, run.req.chat_id, action):
             return await self._obtain_and_deliver_inner(run, url, info, key, choice)
 
     async def _obtain_and_deliver_inner(self, run: Run, url: str, info: MediaInfo, key: str, choice: Choice) -> str:
@@ -691,10 +722,11 @@ class Pipeline(PlaylistMixin):
                     share_url=url,
                     **self.features_for(info),
                 )
-                if run.buttons or music
+                if (run.buttons or music) and req.check_destination is None
                 else None
             )
-            ids = await self.send_cached(req.chat_id, media, markup, req.reply_to, user=req.user)
+            send_options = {"check_destination": req.check_destination} if req.check_destination else {}
+            ids = await self.send_cached(req.chat_id, media, markup, req.reply_to, user=req.user, **send_options)
             if ids is None:
                 raise UserFacingError("generic", "shared media could not be sent")
             run.delivered = ids
@@ -732,7 +764,9 @@ class Pipeline(PlaylistMixin):
             run.reporter.start()
             run.state.phase = "starting"
             self._check_cancel(run.job)
-            direct = await self._try_direct(run, url, info, key, choice)
+            direct = None
+            if req.check_destination is None:
+                direct = await self._try_direct(run, url, info, key, choice)
             if direct is not None:
                 return direct
 
@@ -746,6 +780,8 @@ class Pipeline(PlaylistMixin):
 
                     async with FFMPEG_SLOT if choice.section else nullcontext():
                         self._check_start(req)
+                        if req.check_destination:
+                            await self._check_delivery(req)
                         self._check_cancel(run.job)
                         return await ctx.downloader.download(
                             url,
@@ -904,20 +940,26 @@ class Pipeline(PlaylistMixin):
                 share_url=url,
                 **self.features_for(info),
             )
-            if run.buttons or music
+            if (run.buttons or music) and req.check_destination is None
             else None
         )
-        sent = await send_result(
-            client,
-            chat,
-            result,
-            caption_for=cap,
-            as_document=choice.as_document,
-            state=run.state,
-            cancel=run.job.cancel,
-            markup=markup,
-            reply_to=req.reply_to,
-        )
+        try:
+            sent = await send_result(
+                client,
+                chat,
+                result,
+                caption_for=cap,
+                as_document=choice.as_document,
+                state=run.state,
+                cancel=run.job.cancel,
+                markup=markup,
+                reply_to=req.reply_to,
+                check=lambda: self._check_delivery(req),
+            )
+        except TARGET_ERRORS as exc:
+            if req.check_destination:
+                raise DestinationUnavailable() from exc
+            raise
         run.delivered = [d for d in (_msg_id(s.message) for s in sent) if d]
         run.mark("upload")
         media = []
@@ -958,6 +1000,8 @@ class Pipeline(PlaylistMixin):
                     run.mark("queue")
                     self._check_cancel(run.job)
                     self._check_start(req)
+                    if req.check_destination:
+                        await self._check_delivery(req)
                     ctx.check_extraction_allowed()
                     return await self.photo_fetcher.fetch(
                         req.url, job_dir, max_bytes=plan.max_bytes, cancel=run.job.cancel
@@ -988,10 +1032,15 @@ class Pipeline(PlaylistMixin):
                 for p, k in album.items
             ]
             action = enums.ChatAction.UPLOAD_DOCUMENT if req.choice.as_document else enums.ChatAction.UPLOAD_PHOTO
-            async with chat_action(ctx.client, req.chat_id, action):
-                ids, entries = await self._send_album(
-                    req.chat_id, items, cap, req.reply_to, check=lambda: self._check_access(req)
-                )
+            try:
+                async with chat_action(ctx.client, req.chat_id, action if req.check_destination is None else None):
+                    ids, entries = await self._send_album(
+                        req.chat_id, items, cap, req.reply_to, check=lambda: self._check_delivery(req)
+                    )
+            except TARGET_ERRORS as exc:
+                if req.check_destination:
+                    raise DestinationUnavailable() from exc
+                raise
             run.mark("upload")
             if len(ids) != n or len(entries) != n:
                 raise UserFacingError("generic", "album not sent in full")
@@ -1056,7 +1105,7 @@ class Pipeline(PlaylistMixin):
         async def single(src: Any, kind: str) -> None:
             nonlocal cap
             if check:
-                check()  # access may end between the parts of a long album
+                await check()  # access may end between the parts of a long album
             c, cap = cap, ""
             send = {"photo": client.send_photo, "video": client.send_video, "animation": client.send_animation}.get(
                 kind, client.send_document
@@ -1080,7 +1129,7 @@ class Pipeline(PlaylistMixin):
             if not chunk:
                 return
             if check:
-                check()
+                await check()
             if len(chunk) == 1:
                 await single(*chunk[0])
                 return

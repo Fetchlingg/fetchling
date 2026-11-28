@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     feed_url TEXT NOT NULL,
     kind TEXT NOT NULL DEFAULT 'video',  -- video | audio
     created_at INTEGER,
+    target_chat_id INTEGER,
     UNIQUE(user_id, feed_url)
 );
 CREATE TABLE IF NOT EXISTS feed_deliveries (
@@ -190,6 +191,10 @@ class Database(UsersMixin, CacheMixin, QueuesMixin, FeedsMixin, HistoryMixin, St
         cols = {r["name"] for r in await _all(conn, "PRAGMA table_info(feed_deliveries)")}
         if "attempts" not in cols:
             await _run(conn, "ALTER TABLE feed_deliveries ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")
+
+        cols = {r["name"] for r in await _all(conn, "PRAGMA table_info(subscriptions)")}
+        if "target_chat_id" not in cols:
+            await _run(conn, "ALTER TABLE subscriptions ADD COLUMN target_chat_id INTEGER")
 
     async def close(self) -> None:
         if self._conn is not None:

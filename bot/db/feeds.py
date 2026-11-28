@@ -35,7 +35,12 @@ class FeedsMixin:
         await self._tx(fn)
 
     async def feed_pending(self, url):
-        return await self._read("SELECT * FROM feed_deliveries WHERE feed_url = ? ORDER BY rowid", (url,))
+        return await self._read(
+            "SELECT d.*, s.id AS sub_id, s.target_chat_id FROM feed_deliveries d "
+            "LEFT JOIN subscriptions s ON s.user_id=d.user_id AND s.feed_url=d.feed_url "
+            "WHERE d.feed_url=? ORDER BY d.rowid",
+            (url,),
+        )
 
     async def still_following(self, user_id: int, url: str) -> bool:
         return bool(await self._read("SELECT 1 FROM subscriptions WHERE user_id = ? AND feed_url = ?", (user_id, url)))
@@ -98,10 +103,30 @@ class FeedsMixin:
 
     async def sub_list(self, user_id: int) -> list[dict]:
         return await self._read(
-            "SELECT s.id, s.feed_url, s.kind, s.created_at, f.title FROM subscriptions s "
+            "SELECT s.id, s.feed_url, s.kind, s.created_at, s.target_chat_id, f.title FROM subscriptions s "
             "LEFT JOIN feeds f ON f.url = s.feed_url WHERE s.user_id = ? ORDER BY s.id",
             (user_id,),
         )
+
+    async def sub_get(self, user_id, sub_id):
+        return await self._read(
+            "SELECT id, kind, target_chat_id FROM subscriptions WHERE user_id=? AND id=?",
+            (user_id, sub_id),
+            one=True,
+        )
+
+    async def sub_set_target(self, user_id, sub_id, chat_id, *, previous=None):
+        async def update(conn):
+            match = " AND target_chat_id=?" if previous is not None else ""
+            params = (chat_id, user_id, sub_id)
+            if previous is not None:
+                params += (previous,)
+            count, _ = await _run(
+                conn, "UPDATE subscriptions SET target_chat_id=? WHERE user_id=? AND id=?" + match, params
+            )
+            return bool(count)
+
+        return await self._tx(update)
 
     async def sub_count(self, user_id: int) -> int:
         row = await self._read("SELECT COUNT(*) AS n FROM subscriptions WHERE user_id = ?", (user_id,), one=True)

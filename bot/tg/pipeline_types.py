@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 from .. import spotify
 from ..downloader import Choice, MediaInfo, ProgressState
@@ -46,6 +46,7 @@ class Req:
     quiet_deadline: float = 0
     defer_until: int = 0
     quota_deferred: bool = False
+    check_destination: Callable[[], Awaitable[None]] | None = None
     resaved: bool = False  # a restart refused it and saved it again for after the restart
 
 

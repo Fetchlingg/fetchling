@@ -27,6 +27,7 @@ from ..errors import UserFacingError
 from . import keyboards as kb
 from . import texts
 from .ctx import Ctx, UserCtx
+from .follow_targets import targets_enabled
 from .handlers_download import DownloadFlow
 from .i18n import _, _f, set_lang
 from .navigation import help_kb, match_label, reply_keyboard
@@ -509,12 +510,23 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
         text, markup = await ctx.subs.list_text(user)
         await ctx.send(m.chat.id, text, markup)
 
-    @app.on_callback_query(filters.regex(r"^(sl|su:\d{1,12})$"))
+    @app.on_callback_query(filters.regex(r"^(sl|(su|ft|fp):\d{1,12})$"))
     async def following_cb(client: Client, q: CallbackQuery) -> None:
         user = await ctx.gate(q.from_user, q)
         if user is None or q.message is None:
             return
-        if q.data.startswith("su:"):
+        if q.data.startswith(("ft:", "fp:")):
+            if q.message.chat.id != user.id or not user.settings.advanced or not targets_enabled(ctx, user):
+                await q.answer()
+                return
+            sub_id = int(q.data[3:])
+            if q.data.startswith("ft:"):
+                await q.answer()
+                await ctx.subs.prompt_target(user, sub_id)
+                return
+            await ctx.db.sub_set_target(user.id, sub_id, None)
+            await q.answer()
+        elif q.data.startswith("su:"):
             removed = await ctx.db.sub_remove(user.id, int(q.data[3:]))
             await q.answer(texts.unfollowed() if removed else "")
         else:

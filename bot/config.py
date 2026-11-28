@@ -70,6 +70,7 @@ class Settings:
 
     # channel / playlist subscriptions (/following)
     subs_enabled: bool = True
+    follow_targets: str = "granted"  # granted | owner | off
     subs_max_per_user: int = 10  # the owner is unlimited
     subs_check_minutes: int = 30  # how often each followed channel is checked
     subs_max_new_per_check: int = 3  # at most this many new uploads sent per channel per check
@@ -299,6 +300,13 @@ def _quiet_hours() -> tuple[int, int] | None:
     return int(match[1]), int(match[2])
 
 
+def _follow_targets() -> str:
+    mode = (_raw("FOLLOW_TARGETS") or "granted").lower()
+    if mode not in ("granted", "owner", "off"):
+        _exit_with("Invalid setting: FOLLOW_TARGETS. Use granted, owner or off.")
+    return mode
+
+
 def _build(base_dir: Path) -> Settings:
     # BOT_HOME keeps this bot's state (data/downloads/cookies) somewhere else; defaults to the code folder.
     home_dir = Path(_raw("BOT_HOME") or base_dir).resolve()
@@ -348,6 +356,7 @@ def _build(base_dir: Path) -> Settings:
         languages=_languages(),
         quiet_hours=_quiet_hours(),
         subs_enabled=_bool("SUBSCRIPTIONS_ENABLED", True),
+        follow_targets=_follow_targets(),
         subs_max_per_user=max(0, _int("SUBS_MAX_PER_USER", 10)),
         subs_check_minutes=max(5, _int("SUBS_CHECK_MINUTES", 30)),
         subs_max_new_per_check=max(1, _int("SUBS_MAX_NEW_PER_CHECK", 3)),

@@ -8,7 +8,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from pyrogram import StopTransmission
 
@@ -144,6 +144,7 @@ async def send_result(
     cancel: threading.Event | None = None,
     markup: Any = None,
     reply_to: int | None = None,
+    check: Callable[[], Awaitable[None]] | None = None,
 ) -> list[Sent]:
     """Upload every file of `result` to `chat_id`; markup goes on the last part only. Returns cache entries."""
     kind = _kind(result, as_document)
@@ -152,11 +153,23 @@ async def send_result(
     for i, path in enumerate(files, 1):
         progress = UploadProgress(state, cancel, i, len(files)) if state is not None else None
         is_last = i == len(files)
-        msg = await with_flood_retry(
-            lambda p=path, pr=progress, last=is_last, n=i: _send_one(
-                client, chat_id, p, result, kind, caption_for(n, len(files)), pr, markup if last else None, reply_to
+
+        async def send():
+            if check is not None:
+                await check()
+            return await _send_one(
+                client,
+                chat_id,
+                path,
+                result,
+                kind,
+                caption_for(i, len(files)),
+                progress,
+                markup if is_last else None,
+                reply_to,
             )
-        )
+
+        msg = await with_flood_retry(send)
         if msg is None:
             raise UserFacingError("cancelled", "upload stopped")
         ref = media_of(msg)

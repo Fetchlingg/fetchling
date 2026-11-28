@@ -874,6 +874,9 @@ def register_download_handlers(app: Client, ctx: Ctx, flow: DownloadFlow | None 
         if user is None:
             return
         text = m.text or ""
+        subs = getattr(ctx, "subs", None)
+        if subs and getattr(user.settings, "advanced", False) and await subs.target_reply(user, m):
+            return
         if await flow.navigation_text(user, m):
             return
         if await flow.nav.text(user, m):

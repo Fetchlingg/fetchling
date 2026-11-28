@@ -371,7 +371,7 @@ def history_custom_gone() -> str:
 # --------------------------------------------------------------------------- subscriptions
 
 
-def subs_list(subs: list[dict], limit: int) -> str:
+def subs_list(subs: list[dict], limit: int, *, targets: bool = False) -> str:
     if not subs:
         return _(
             "🔔 <b>You're not following anything yet.</b>\n"
@@ -381,7 +381,10 @@ def subs_list(subs: list[dict], limit: int) -> str:
     lines = [_f("🔔 <b>You follow {n} channel(s)</b>{cap}", n=len(subs), cap=cap), ""]
     for s in subs:
         kind = _("audio") if s.get("kind") == "audio" else _("video")
-        lines.append(f"• {esc(trim(s.get('title') or s.get('feed_url') or '?', 70))} · {kind}")
+        destination = ""
+        if targets:
+            destination = " · " + (_f("Chat {id}", id=s["target_chat_id"]) if s.get("target_chat_id") else _("Here"))
+        lines.append(f"• {esc(trim(s.get('title') or s.get('feed_url') or '?', 70))} · {kind}{destination}")
     lines += ["", _("New uploads are sent to you automatically. Tap a button to unfollow.")]
     return "\n".join(lines)
 

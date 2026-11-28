@@ -24,12 +24,15 @@ import re
 import time
 from typing import TYPE_CHECKING, Any
 
+from pyrogram.types import ForceReply
+
 from .. import spotify
 from ..downloader import MediaInfo
 from ..redact import redact_urls
 from . import texts
 from .ctx import access_lost
-from .i18n import use_lang
+from .follow_targets import DestinationUnavailable, allowed_chat, targets_enabled
+from .i18n import _, use_lang
 from .util import BLOCKED_ERRORS, normalize_url
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -218,7 +221,11 @@ class Subscriptions:
             e = json.loads(row["entry"])
             if isinstance(e.get("spotify"), dict):
                 e["spotify"] = spotify.Track(**e["spotify"])
-            result = await self._deliver(user, row["title"], [e], row["kind"])
+            target = row.get("target_chat_id")
+            if target is None:
+                result = await self._deliver(user, row["title"], [e], row["kind"])
+            else:
+                result = await self._deliver(user, row["title"], [e], row["kind"], target=(row["sub_id"], target))
             if result:
                 await self.ctx.db.feed_ack(uid, url, row["entry_id"])
             elif result is None:
@@ -227,7 +234,9 @@ class Subscriptions:
                 log.warning("feed %s: gave up on one upload after %d tries", url, MAX_DELIVERY_ATTEMPTS)
             # A failed item must not hold back newer uploads: carry on with this follower's next one.
 
-    async def _deliver(self, user: "UserCtx", feed_title: str, entries: list[dict], kind: str) -> bool | None:
+    async def _deliver(
+        self, user: "UserCtx", feed_title: str, entries: list[dict], kind: str, *, target=None
+    ) -> bool | None:
         """True = delivered, False = failed (uses up a try), None = out of quota (wait, no try used)."""
         from .pipeline import Req, spotify_meta  # local import: pipeline imports this module's users
 
@@ -237,6 +246,8 @@ class Subscriptions:
                 try:
                     if ctx.draining or await pipe.quota_blocked(user, cached=False):
                         return None  # restart pending / out of quota: wait, no try used
+                    if access_lost(ctx, user):
+                        return False
                     track = e.get("spotify")
                     if track is not None:
                         yt = await pipe.spotify_match(track)
@@ -250,7 +261,8 @@ class Subscriptions:
                         if not url:
                             return False
                         req = Req(user, user.id, normalize_url(url), pipe.make_choice(user, kind=kind), quiet=True)
-                    if not await pipe.request(req):
+                    delivered = await self.deliver_request(req, kind, target)
+                    if not delivered:
                         return None if ctx.draining or await pipe.quota_blocked(user, cached=False) else False
                 except BLOCKED_ERRORS:
                     log.info("a follower blocked the bot; skipping")
@@ -263,9 +275,82 @@ class Subscriptions:
                 await asyncio.sleep(random.uniform(1.0, 3.0))
         return True
 
+    async def deliver_request(self, req, kind, target):
+        if target is None:
+            return await self.pipe.request(req)
+        ctx, user = self.ctx, req.user
+        sub_id, chat_id = target
+
+        async def verify():
+            current = await ctx.db.sub_get(user.id, sub_id)
+            if (
+                current is None
+                or current["target_chat_id"] != chat_id
+                or not await allowed_chat(ctx, user, chat_id, kind)
+            ):
+                raise DestinationUnavailable()
+
+        try:
+            await verify()
+            return await self.pipe.request(dataclasses.replace(req, chat_id=chat_id, check_destination=verify))
+        except DestinationUnavailable:
+            if access_lost(ctx, user) or not await ctx.db.sub_get(user.id, sub_id):
+                return False
+            if await ctx.db.sub_set_target(user.id, sub_id, None, previous=chat_id):
+                if access_lost(ctx, user):
+                    return False
+                await ctx.send(user.id, _("🔔 I can no longer send to the chosen chat. I'll send new uploads here."))
+            return await self.pipe.request(req)
+
+    async def prompt_target(self, user, sub_id):
+        if not targets_enabled(self.ctx, user) or not await self.ctx.db.sub_get(user.id, sub_id):
+            return
+        prompt = await self.ctx.send(
+            user.id,
+            _(
+                "Reply with the group's or channel's @username or numeric chat ID. You must be an admin and the bot must be able to send files there."
+            ),
+            ForceReply(selective=True),
+        )
+        if prompt:
+            self.ctx.sessions.put(sub_id, sid=f"target:{user.id}:{prompt.id}")
+
+    async def target_reply(self, user, message):
+        reply = getattr(message, "reply_to_message_id", None)
+        if message.chat.id != user.id or not reply:
+            return False
+        ctx = self.ctx
+        sid = f"target:{user.id}:{reply}"
+        sub_id = ctx.sessions.get(sid)
+        if sub_id is None:
+            return False
+        if not user.settings.advanced or not targets_enabled(ctx, user):
+            return True
+        text = (message.text or "").strip()
+        sub = await ctx.db.sub_get(user.id, sub_id)
+        if sub is None:
+            ctx.sessions.drop(sid)
+            await ctx.send(user.id, _("You're no longer following that feed."), reply_to=message.id)
+            return True
+        chat = None
+        if re.fullmatch(r"@[A-Za-z0-9_]{3,32}|-\d{1,16}", text):
+            ref = int(text) if text.startswith("-") else text
+            chat = await allowed_chat(ctx, user, ref, sub["kind"])
+        if access_lost(ctx, user):
+            return True
+        if chat is None or not await ctx.db.sub_set_target(user.id, sub_id, chat.id):
+            await ctx.send(
+                user.id, _("I can't send files there. Check the chat and our permissions."), reply_to=message.id
+            )
+            return True
+        ctx.sessions.drop(sid)
+        await ctx.send(user.id, _("🔔 I'll send new uploads to your chosen chat."), reply_to=message.id)
+        return True
+
     async def list_text(self, user: "UserCtx") -> tuple[str, Any]:
         from . import keyboards as kb
 
         subs = await self.ctx.db.sub_list(user.id)
         limit = 0 if user.plan.is_admin else self.ctx.cfg.subs_max_per_user
-        return texts.subs_list(subs, limit), kb.subs_kb(subs)
+        targets = bool(getattr(user.settings, "advanced", False)) and targets_enabled(self.ctx, user)
+        return texts.subs_list(subs, limit, targets=targets), kb.subs_kb(subs, targets=targets)
