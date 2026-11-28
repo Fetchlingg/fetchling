@@ -85,8 +85,8 @@ def test_i18n_fallback_and_placeholders(monkeypatch):
 
 
 def test_pick_lang():
-    assert i18n.pick_lang("de", "nl", ("en", "uk", "de")) == "de"
-    assert i18n.pick_lang("nl", "uk-UA", ("en", "uk", "de")) == "uk"   # saved choice no longer offered
+    assert i18n.pick_lang("nl", "en", ("en", "nl")) == "nl"
+    assert i18n.pick_lang("xx", "nl-BE", ("en", "nl")) == "nl"   # saved choice no longer offered
     assert i18n.pick_lang("", "fr", ("en", "nl")) == "en"
 
 

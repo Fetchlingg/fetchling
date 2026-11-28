@@ -192,10 +192,10 @@ def test_languages_prefer_user_original_manual():
     raw={'language':'de','subtitles':{'de':[{'url':'manual'}],'en':[{'url':'manual-en'}]},
          'automatic_captions':{'en':[{'url':'auto-en'}],'nl':[{'url':'auto-nl'}],'live_chat':[{}]}}
     assert tr.choose_language(raw,'nl')=='nl'
-    assert tr.choose_language(raw,'uk')=='de'
+    assert tr.choose_language(raw,'fr')=='de'
     assert tr.languages(raw)['en'][0]['url']=='manual-en'
     assert tr.choose_language({'subtitles':{'en-US':[{}]}},'en')=='en-US'
-    assert tr.choose_language({'automatic_captions':{'fr':[{}]},'subtitles':{'de':[{}]}},'uk')=='de'
+    assert tr.choose_language({'automatic_captions':{'fr':[{}]},'subtitles':{'de':[{}]}},'it')=='de'
     assert tr.choose_language({},'en') is None
 
 

@@ -50,7 +50,7 @@ async def environment(tmp_path):
 
 def test_all_language_keyboard_matching_and_exactness():
     user = NS(settings=UserSettings())
-    for lang in ('en', 'nl', 'uk', 'de'):
+    for lang in ('en', 'nl'):
         with use_lang(lang):
             keyboard = reply_keyboard(user)
             assert len(keyboard.keyboard) == 3 and all(len(row) == 2 for row in keyboard.keyboard)
@@ -65,8 +65,8 @@ def test_all_language_keyboard_matching_and_exactness():
     from pyrogram.types import ReplyKeyboardRemove
     assert isinstance(reply_keyboard(user), ReplyKeyboardRemove)
     assert UserSettings.from_dict(user.settings.to_dict()).keyboard is False
-    user.settings.translate_to = 'uk'
-    assert UserSettings.from_dict(user.settings.to_dict()).translate_to == 'uk'
+    user.settings.translate_to = 'fr'
+    assert UserSettings.from_dict(user.settings.to_dict()).translate_to == 'fr'
 
 
 def test_hub_callbacks_help_share_and_limits():
@@ -282,10 +282,10 @@ def test_srt_round_trip_many_cues_and_chunking(tmp_path):
         def call(cfg,payload,target):
             seen.extend(payload)
             assert all('-->' not in p for p in payload)
-            return [p.replace('Keep','Збережіть') for p in payload]
+            return [p.replace('Keep','Bewaar') for p in payload]
         try:
-            out=await api.translate(db,cfg,1,text,'uk',call=call)
-            assert out == text.replace('Keep','Збережіть')
+            out=await api.translate(db,cfg,1,text,'nl',call=call)
+            assert out == text.replace('Keep','Bewaar')
             assert len(seen)==300
             pieces,work=api.batches('a '*14000)
             for group in work:
@@ -560,9 +560,9 @@ def test_language_change_restores_keyboard_and_target_stays_separate(tmp_path):
             await app.handlers['settings_cb'](ctx.client,q)
             assert user.lang=='nl' and user.settings.translate_to==''
             assert ctx.send.await_args.args[2].keyboard[0][0] == load_catalog('nl')['🧰 Tools']
-            q.data='st:settarget:uk'
+            q.data='st:settarget:fr'
             await app.handlers['settings_cb'](ctx.client,q)
-            assert user.lang=='nl' and user.settings.translate_to=='uk'
+            assert user.lang=='nl' and user.settings.translate_to=='fr'
             q.data='st:keyboard'
             await app.handlers['settings_cb'](ctx.client,q)
             assert not user.settings.keyboard

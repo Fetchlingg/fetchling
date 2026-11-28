@@ -13,9 +13,8 @@ from .errors import UserFacingError
 from .stt_api import APIError, NoRedirect
 from .translate_guard import Guard
 
-LANGUAGES = {'en':'English','nl':'Nederlands','uk':'Українська','de':'Deutsch',
-             'fr':'Français','es':'Español','it':'Italiano','pt':'Português',
-             'pl':'Polski','tr':'Türkçe','ja':'日本語','ko':'한국어'}
+LANGUAGES = {'en':'English','nl':'Nederlands','fr':'Français','es':'Español',
+             'it':'Italiano','pt':'Português','pl':'Polski','tr':'Türkçe','ja':'日本語','ko':'한국어'}
 MAX_RESPONSE = 200000
 SRT = re.compile(r'(?m)^\d+\n\d{2}:\d{2}:\d{2},\d{3} --> \d{2}:\d{2}:\d{2},\d{3}\n')
 
