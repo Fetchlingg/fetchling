@@ -252,6 +252,56 @@ class Pipeline:
             if state[1] == 0:
                 locks.pop(user.id, None)
 
+    @asynccontextmanager
+    async def user_job(self, user, chat_id, reply_to=None, *, check=None, req=None,
+                       quota=True, locked=False, cancel_task=False, show_access=False):
+        """Register work after access and quota checks. Charge quota once delivery succeeds."""
+        ctx = self.ctx
+        quiet = req is not None and req.quiet
+        async with (nullcontext() if locked else self.quota_guard(user)):
+            if access_lost(ctx, user):
+                if show_access and not quiet:
+                    await ctx.send(chat_id, texts.no_access(), None, reply_to)
+                yield None
+                return
+            if check is not None and not await check():
+                yield None
+                return
+            if quota and await self.quota_blocked(user, cached=False):
+                if req is not None:
+                    await self._quota_error(req)
+                else:
+                    await ctx.send_error(chat_id, "quota", reply_to=reply_to)
+                yield None
+                return
+            if req is not None and await self._refuse_if_restarting(req, resume=quota):
+                yield None
+                return
+            job = ctx.user_jobs.start(user.id, chat_id, 0 if quiet else user.plan.max_jobs)
+            if job is None:
+                await ctx.send_error(chat_id, "busy", reply_to=reply_to)
+                yield None
+                return
+            job.lang, job.quiet = getattr(user, "lang", job.lang), quiet
+            if req is not None and quota:
+                job.resume = req
+            if cancel_task:
+                job.on_cancel = asyncio.current_task().cancel
+            try:
+                yield job
+            finally:
+                ctx.user_jobs.finish(job)
+
+    @asynccontextmanager
+    async def job_slot(self, user, job, ticket=None, *, cancel_task=False):
+        """Check access and cancellation again at the front of the queue."""
+        async with (ticket if ticket is not None else self.ctx.scheduler.slot(user.plan.priority)):
+            if access_lost(self.ctx, user) or job.cancel.is_set():
+                if cancel_task:
+                    raise asyncio.CancelledError
+                raise UserFacingError("cancelled", "access ended or job cancelled while queued")
+            yield
+
     # ------------------------------------------------------------------ quota
     async def quota_blocked(self, user: UserCtx, cached: bool) -> bool:
         plan = user.plan
@@ -436,95 +486,86 @@ class Pipeline:
             cached = await self._serve_cached_album(req)
             if cached is not None:
                 return cached == "sent"
-        if await self.quota_blocked(req.user, cached=False):
-            await self._quota_error(req)
-            return False
-        if await self._refuse_if_restarting(req):
-            return False
-        # background deliveries (subscriptions) don't count against the user's "one download at a time" limit
-        job = ctx.user_jobs.start(req.user.id, req.chat_id, 0 if req.quiet else req.user.plan.max_jobs)
-        if job is None:
-            await ctx.send_error(req.chat_id, "busy", reply_to=req.reply_to)
-            return False
-        job.lang, job.quiet, job.resume = req.user.lang, req.quiet, req
-        run: Run | None = None
-        sticker: asyncio.Task | None = None
-        t_start = time.monotonic()
-        try:
-            run = await self._open_run(req, job)
-            ws = getattr(ctx, "wait_sticker", None)
-            if ws is not None and not req.quiet:
-                sticker = asyncio.create_task(ws.send(req.chat_id))
-            run.t0 = t_start
-            run.mark("status")
-            info = req.info
-            if info is None:
-                try:
-                    info = await ctx.run_extraction(lambda: ctx.downloader.extract(req.url), EXTRACT_TIMEOUT)
-                except UserFacingError as exc:
-                    if not photos.worth_trying(exc.code, req.url) or is_age_gated(exc):   # age wall: only your own cookies help
-                        raise
+        async with self.user_job(req.user, req.chat_id, req.reply_to, req=req, locked=True) as job:
+            if job is None:
+                return False
+            run: Run | None = None
+            sticker: asyncio.Task | None = None
+            t_start = time.monotonic()
+            try:
+                run = await self._open_run(req, job)
+                ws = getattr(ctx, "wait_sticker", None)
+                if ws is not None and not req.quiet:
+                    sticker = asyncio.create_task(ws.send(req.chat_id))
+                run.t0 = t_start
+                run.mark("status")
+                info = req.info
+                if info is None:
+                    try:
+                        info = await ctx.run_extraction(lambda: ctx.downloader.extract(req.url), EXTRACT_TIMEOUT)
+                    except UserFacingError as exc:
+                        if not photos.worth_trying(exc.code, req.url) or is_age_gated(exc):   # age wall: only your own cookies help
+                            raise
+                        run.mark("extract")
+                        ctx.check_extraction_allowed()
+                        key = await self._photo_request(run, exc)   # photo post / album, else re-raises exc
+                        await self._finish_status(run, delete=True)
+                        return True
                     run.mark("extract")
-                    ctx.check_extraction_allowed()
-                    key = await self._photo_request(run, exc)   # photo post / album, else re-raises exc
+                self._check_cancel(job)
+                if info.is_playlist:
                     await self._finish_status(run, delete=True)
-                    return True
-                run.mark("extract")
-            self._check_cancel(job)
-            if info.is_playlist:
-                await self._finish_status(run, delete=True)
-                await self.show_playlist_card(req, info)
-                return False
-            if info.is_live:
-                await self.offer_live(req, info)
-                await self._finish_status(run, delete=True)
-                return False
-            if base is None or base.startswith("photos:"):
-                await ctx.db.alias_put(req.url, info.base_key)
-            key, choice = self.key_for(info.base_key, choice)
-            if not base or base.startswith("photos:"):
-                cached = await self._serve_cached(req, key, info)
-                if cached:
+                    await self.show_playlist_card(req, info)
+                    return False
+                if info.is_live:
+                    await self.offer_live(req, info)
                     await self._finish_status(run, delete=True)
-                    return cached == "sent"
-            how = await self._obtain_and_deliver(run, req.url, info, key, choice)
-            self._log_timing(run, key, how)
-            await self.consume(req.user, cached=(how == "shared"))
-            await self._log(req, key, cached=(how == "shared"), ok=True)
-            await self.remember(req, key, run.delivered, (req.meta or {}).get("caption") or info.title, choice.kind)
-            await self._finish_status(run, delete=True)
-            return True
-        except asyncio.CancelledError:
-            job.cancel.set()
-            if run is not None:
-                await self._fail_status(run, "cancelled")
-            raise
-        except BLOCKED_ERRORS:
-            log.info("a user is unreachable, dropping job")
-        except Exception as exc:  # noqa: BLE001
-            code = ctx.error_code(exc, f"request {req.url}")
-            await self._log(req, key, cached=False, ok=False, error=code)
-            if req.quiet:
-                log.info("background delivery failed: %s", code)
+                    return False
+                if base is None or base.startswith("photos:"):
+                    await ctx.db.alias_put(req.url, info.base_key)
+                key, choice = self.key_for(info.base_key, choice)
+                if not base or base.startswith("photos:"):
+                    cached = await self._serve_cached(req, key, info)
+                    if cached:
+                        await self._finish_status(run, delete=True)
+                        return cached == "sent"
+                how = await self._obtain_and_deliver(run, req.url, info, key, choice)
+                self._log_timing(run, key, how)
+                await self.consume(req.user, cached=(how == "shared"))
+                await self._log(req, key, cached=(how == "shared"), ok=True)
+                await self.remember(req, key, run.delivered, (req.meta or {}).get("caption") or info.title, choice.kind)
+                await self._finish_status(run, delete=True)
+                return True
+            except asyncio.CancelledError:
+                job.cancel.set()
                 if run is not None:
-                    await self._finish_status(run, delete=True)
-            elif run is not None:
-                await self._fail_status(run, code, self._retry_markup(req, code))
-            else:
-                await ctx.send_error(req.chat_id, code, reply_to=req.reply_to,
-                                     markup=self._retry_markup(req, code))
-        finally:
-            if run is not None:
-                await run.reporter.stop()
-            if sticker is not None:
-                try:
-                    await ctx.delete(req.chat_id, await asyncio.wait_for(sticker, 10))
-                except Exception:  # noqa: BLE001
-                    log.debug("wait sticker cleanup failed", exc_info=True)
-            ctx.user_jobs.finish(job)
-        return False
+                    await self._fail_status(run, "cancelled")
+                raise
+            except BLOCKED_ERRORS:
+                log.info("a user is unreachable, dropping job")
+            except Exception as exc:  # noqa: BLE001
+                code = ctx.error_code(exc, f"request {req.url}")
+                await self._log(req, key, cached=False, ok=False, error=code)
+                if req.quiet:
+                    log.info("background delivery failed: %s", code)
+                    if run is not None:
+                        await self._finish_status(run, delete=True)
+                elif run is not None:
+                    await self._fail_status(run, code, self._retry_markup(req, code))
+                else:
+                    await ctx.send_error(req.chat_id, code, reply_to=req.reply_to,
+                                         markup=self._retry_markup(req, code))
+            finally:
+                if run is not None:
+                    await run.reporter.stop()
+                if sticker is not None:
+                    try:
+                        await ctx.delete(req.chat_id, await asyncio.wait_for(sticker, 10))
+                    except Exception:  # noqa: BLE001
+                        log.debug("wait sticker cleanup failed", exc_info=True)
+            return False
 
-    # ------------------------------------------------------------------ run / status helpers
+        # ------------------------------------------------------------------ run / status helpers
     @staticmethod
     def _check_cancel(job: Job) -> None:
         if job.cancel.is_set():
@@ -643,15 +684,14 @@ class Pipeline:
                 return direct
 
             async def download():
-                async with ticket:
+                async with self.job_slot(req.user, run.job, ticket):
                     run.reporter.ticket = None
                     run.mark("queue")
                     self._check_cancel(run.job)
-                    if access_lost(ctx, req.user):   # revoked or expired while waiting for a slot
-                        raise UserFacingError("cancelled", "access ended while queued")
                     # Chapters and /cut may re-encode: share WP2's existing CPU gate with the toolbox/STT.
                     from ..media_tools import FFMPEG_SLOT
                     async with (FFMPEG_SLOT if choice.section else nullcontext()):
+                        self._check_access(req)
                         self._check_cancel(run.job)
                         return await ctx.downloader.download(
                             url, choice, info=info, max_bytes=plan.max_bytes, max_height=plan.max_height,
@@ -801,7 +841,7 @@ class Pipeline:
             ticket = ctx.scheduler.slot(plan.priority)
 
             async def fetch():
-                async with ticket:
+                async with self.job_slot(req.user, run.job, ticket):
                     run.mark("queue")
                     self._check_cancel(run.job)
                     self._check_access(req)
@@ -1054,99 +1094,94 @@ class Pipeline:
         if not items:
             await ctx.send(req.chat_id, _("Nothing selected."), None, req.reply_to)
             return
-        if await self._refuse_if_restarting(req, resume=False):
-            return
-        job = ctx.user_jobs.start(req.user.id, req.chat_id, req.user.plan.max_jobs)
-        if job is None:
-            await ctx.send_error(req.chat_id, "busy", reply_to=req.reply_to)
-            return
-        job.lang = req.user.lang
-        paced = req.choice.kind == "video"
-        if paced:  # space out yt-dlp's own requests a little (does not change the cache key)
-            req = dataclasses.replace(req, extra_opts={**(req.extra_opts or {}), **PACED_YTDLP_OPTS})
-        run: Run | None = None
-        sent = failed = 0
-        quota_hit = rate_stop = interrupted = False
-        prefetch: dict[int, asyncio.Task] = {}
-        try:
-            first_title = (items[0].get("title") or info.title) if items else info.title
-            run = await self._open_run(req, job, buttons=False, text=texts.playlist_header(1, len(items), first_title))
-            run.reporter.start()
-            for idx, entry in enumerate(items, 1):
-                if job.cancel.is_set() or ctx.draining:   # a restart is pending: stop after the current item
-                    interrupted = ctx.draining
-                    break
-                if access_lost(ctx, req.user):   # /revoke or the grant ran out mid-playlist
-                    break
-                if await self.quota_blocked(req.user, cached=False):
-                    quota_hit = True
-                    break
-                run.reporter.header = texts.playlist_header(idx, len(items), entry.get("title") or info.title)
-                for j in range(idx - 1, min(len(items), idx - 1 + SPOTIFY_PREFETCH)):
-                    if j not in prefetch and items[j].get("spotify") is not None:
-                        t = prefetch[j] = asyncio.create_task(self.spotify_match(items[j]["spotify"]))
-                        t.add_done_callback(lambda t: t.cancelled() or t.exception())  # never "unretrieved"
-                match = prefetch.pop(idx - 1, None)
-                strikes = 0
-                while True:
-                    run.state = ProgressState()
-                    run.reporter.state = run.state
-                    outcome, fresh = await self._playlist_item(run, entry, match)
-                    match = None
-                    if outcome != "rate_limited":
-                        break
-                    strikes += 1
-                    if strikes > len(BACKOFF_STEPS) or not paced:
-                        outcome = "failed"
-                        rate_stop = paced
-                        break
-                    # the site is pushing back: wait longer each time, then retry the same item
-                    if not await self._pause(run, BACKOFF_STEPS[strikes - 1], "backoff"):
-                        outcome = "cancelled"
-                        break
-                if outcome == "cancelled":
-                    interrupted = ctx.draining
-                    break
-                if outcome == "failed":
-                    failed += 1
-                    if id(entry) in positions:
-                        failed_at.append(positions[id(entry)])
-                    failed_titles.append(entry.get("title") or "")
-                else:
-                    sent += 1
-                if rate_stop:
-                    break
-                if paced and fresh and idx < len(items):
-                    delay = ctx.cfg.playlist_video_delay
-                    if delay > 0 and not await self._pause(run, delay + random.uniform(0, delay / 2), "pausing"):
+        async with self.user_job(req.user, req.chat_id, req.reply_to, req=req, quota=False, locked=True) as job:
+            if job is None:
+                return
+            paced = req.choice.kind == "video"
+            if paced:  # space out yt-dlp's own requests a little (does not change the cache key)
+                req = dataclasses.replace(req, extra_opts={**(req.extra_opts or {}), **PACED_YTDLP_OPTS})
+            run: Run | None = None
+            sent = failed = 0
+            quota_hit = rate_stop = interrupted = False
+            prefetch: dict[int, asyncio.Task] = {}
+            try:
+                first_title = (items[0].get("title") or info.title) if items else info.title
+                run = await self._open_run(req, job, buttons=False, text=texts.playlist_header(1, len(items), first_title))
+                run.reporter.start()
+                for idx, entry in enumerate(items, 1):
+                    if job.cancel.is_set() or ctx.draining:   # a restart is pending: stop after the current item
                         interrupted = ctx.draining
                         break
-            await self._finish_status(run, delete=True)
-            if interrupted or not job.cancel.is_set() or sent or failed:
-                summary = texts.playlist_summary(sent, failed, quota_hit, info.title, rate_stop,
-                                                 interrupted=interrupted, failed_titles=failed_titles)
-                again = None
-                if failed_at and not (interrupted or rate_stop or quota_hit):
-                    sid = ctx.sessions.put(Session(req.user.id, req.url, info, extra=RetryFailed(req.choice, failed_at)))
-                    again = kb.retry_failed_kb(sid, len(failed_at))
-                await ctx.send(req.chat_id, summary, again, req.reply_to)
-        except asyncio.CancelledError:
-            job.cancel.set()
-            raise
-        except BLOCKED_ERRORS:
-            log.info("a user is unreachable during a playlist")
-        except Exception as exc:  # noqa: BLE001
-            code = ctx.error_code(exc, f"playlist {req.url}")
-            if run is not None:
-                await self._fail_status(run, code)
-            else:
-                await ctx.send_error(req.chat_id, code, reply_to=req.reply_to)
-        finally:
-            for t in prefetch.values():
-                t.cancel()
-            if run is not None:
-                await run.reporter.stop()
-            ctx.user_jobs.finish(job)
+                    if access_lost(ctx, req.user):   # /revoke or the grant ran out mid-playlist
+                        break
+                    if await self.quota_blocked(req.user, cached=False):
+                        quota_hit = True
+                        break
+                    run.reporter.header = texts.playlist_header(idx, len(items), entry.get("title") or info.title)
+                    for j in range(idx - 1, min(len(items), idx - 1 + SPOTIFY_PREFETCH)):
+                        if j not in prefetch and items[j].get("spotify") is not None:
+                            t = prefetch[j] = asyncio.create_task(self.spotify_match(items[j]["spotify"]))
+                            t.add_done_callback(lambda t: t.cancelled() or t.exception())  # never "unretrieved"
+                    match = prefetch.pop(idx - 1, None)
+                    strikes = 0
+                    while True:
+                        run.state = ProgressState()
+                        run.reporter.state = run.state
+                        outcome, fresh = await self._playlist_item(run, entry, match)
+                        match = None
+                        if outcome != "rate_limited":
+                            break
+                        strikes += 1
+                        if strikes > len(BACKOFF_STEPS) or not paced:
+                            outcome = "failed"
+                            rate_stop = paced
+                            break
+                        # the site is pushing back: wait longer each time, then retry the same item
+                        if not await self._pause(run, BACKOFF_STEPS[strikes - 1], "backoff"):
+                            outcome = "cancelled"
+                            break
+                    if outcome == "cancelled":
+                        interrupted = ctx.draining
+                        break
+                    if outcome == "failed":
+                        failed += 1
+                        if id(entry) in positions:
+                            failed_at.append(positions[id(entry)])
+                        failed_titles.append(entry.get("title") or "")
+                    else:
+                        sent += 1
+                    if rate_stop:
+                        break
+                    if paced and fresh and idx < len(items):
+                        delay = ctx.cfg.playlist_video_delay
+                        if delay > 0 and not await self._pause(run, delay + random.uniform(0, delay / 2), "pausing"):
+                            interrupted = ctx.draining
+                            break
+                await self._finish_status(run, delete=True)
+                if interrupted or not job.cancel.is_set() or sent or failed:
+                    summary = texts.playlist_summary(sent, failed, quota_hit, info.title, rate_stop,
+                                                     interrupted=interrupted, failed_titles=failed_titles)
+                    again = None
+                    if failed_at and not (interrupted or rate_stop or quota_hit):
+                        sid = ctx.sessions.put(Session(req.user.id, req.url, info, extra=RetryFailed(req.choice, failed_at)))
+                        again = kb.retry_failed_kb(sid, len(failed_at))
+                    await ctx.send(req.chat_id, summary, again, req.reply_to)
+            except asyncio.CancelledError:
+                job.cancel.set()
+                raise
+            except BLOCKED_ERRORS:
+                log.info("a user is unreachable during a playlist")
+            except Exception as exc:  # noqa: BLE001
+                code = ctx.error_code(exc, f"playlist {req.url}")
+                if run is not None:
+                    await self._fail_status(run, code)
+                else:
+                    await ctx.send_error(req.chat_id, code, reply_to=req.reply_to)
+            finally:
+                for t in prefetch.values():
+                    t.cancel()
+                if run is not None:
+                    await run.reporter.stop()
 
     async def _pause(self, run: Run, seconds: float, phase: str) -> bool:
         """Show `phase` while waiting, stopping on cancellation or drain."""

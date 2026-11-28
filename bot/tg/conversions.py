@@ -123,7 +123,7 @@ class Conversions:
             with tempfile.TemporaryDirectory(prefix='convert-menu-',dir=self.ctx.cfg.downloads_dir) as temp:
                 root=Path(temp)
                 async with mt.FFMPEG_SLOT:
-                    self.flow.features.check(job)
+                    self.flow.features.check(job, user)
                     if sess.album:
                         sources=await self.receive_album(sess,root,job)
                         await cv.album(sources,root/'unused','inspect',self.ctx.cfg)
@@ -131,7 +131,7 @@ class Conversions:
                     else:
                         source=await self.receive(sess,root,job)
                         fmt,info=await self.inspect(source,sess,root)
-                self.flow.features.check(job)
+                self.flow.features.check(job, user)
                 office=fmt in cv.OFFICE and await cv.office_available(self.ctx.cfg)
                 sess.detected=fmt
                 markup=format_menu(sid,fmt,office=office,
@@ -163,7 +163,7 @@ class Conversions:
                 self.ctx.working_dirs.add(root)
                 try:
                     async with mt.FFMPEG_SLOT:
-                        self.flow.features.check(job)
+                        self.flow.features.check(job, user)
                         if sess.album:
                             sources=await self.receive_album(sess,root,job)
                             fmt,info='album',{}
@@ -192,7 +192,7 @@ class Conversions:
                             await cv.local(source,sess.media.name,output,target,cfg)
                         if not output.is_file() or not 0<output.stat().st_size<=cap:
                             raise UserFacingError('convert_limit')
-                    self.flow.features.check(job)
+                    self.flow.features.check(job, user)
                     await with_flood_retry(lambda:self.ctx.client.send_document(chat_id,str(output),
                         reply_parameters=ReplyParameters(message_id=sess.message_id)))
                     await self.uploads.pipe.consume(user,cached=False)

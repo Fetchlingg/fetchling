@@ -15,6 +15,7 @@ from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from .. import archives, bulk
+from ..errors import UserFacingError
 from .ctx import access_lost
 from .i18n import _, _f
 from .util import BLOCKED_ERRORS, fmt_size, with_flood_retry
@@ -91,54 +92,50 @@ def register_archive_bulk(app: Client, ctx: Any, flow: Any) -> None:
         ctx.spawn(_unzip(user, m, q.message), "unzip")
 
     async def _unzip(user: Any, m: Message, card: Any) -> None:
-        job = ctx.user_jobs.start(user.id, m.chat.id, user.plan.max_jobs)
-        if job is None:
-            await ctx.send_error(m.chat.id, "busy", reply_to=m.id)
-            return
-        work = ctx.cfg.downloads_dir / f"{job.id}-zip"
-        ctx.working_dirs.add(work)
-        try:
-            work.mkdir(parents=True, exist_ok=True)
-            async with ctx.scheduler.slot(user.plan.priority):
-                if access_lost(ctx, user) or job.cancel.is_set():
-                    return
-                src = Path(await ctx.client.download_media(m, file_name=str(work / "in" / "archive")
-                                                           + Path(_doc_name(m)).suffix.lower()))
-                cap = int(getattr(ctx.cfg, "download_hard_cap_mb", 0) or 0) * 1024 * 1024 or 4 * 1024 ** 3
-                try:
-                    files = await asyncio.to_thread(archives.extract, src, work / "out",
-                                                    max_files=MAX_ARCHIVE_FILES, max_total_bytes=cap)
-                except archives.ArchiveError as exc:
-                    msg = {"too_many": _("📦 Too many files in this archive (max 50)."),
-                           "too_large": _("📦 Unpacked, this archive would be too big."),
-                           "password": _("📦 This archive has a password. I can't open it."),
-                           "unsafe": _("📦 This archive has unsafe paths, so I won't open it."),
-                           "unsupported": _("📦 I can't open this kind of archive here.")}.get(
-                        exc.code, _("📦 This archive looks damaged."))
-                    await ctx.send(m.chat.id, msg, None, m.id)
-                    return
-            limit = user.plan.max_bytes or 2 * 1024 ** 3
-            sent = 0
-            for f in files:
-                if access_lost(ctx, user) or job.cancel.is_set():
-                    break
-                if f.stat().st_size > limit:
-                    continue
-                try:
-                    await with_flood_retry(lambda f=f: ctx.client.send_document(m.chat.id, str(f), file_name=f.name))
-                    sent += 1
-                except BLOCKED_ERRORS:
-                    return
-            if sent:
-                await flow.pipe.consume(user, cached=False)
-            await ctx.send(m.chat.id, _f("📦 Sent {n} of {total} file(s).", n=sent, total=len(files)), None, m.id)
-        except BLOCKED_ERRORS:
-            return
-        except Exception:  # noqa: BLE001
-            log.warning("unzip failed", exc_info=True)
-            await ctx.send_error(m.chat.id, "generic", reply_to=m.id)
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
-            ctx.working_dirs.discard(work)
-            ctx.user_jobs.finish(job)
-            await ctx.delete(m.chat.id, getattr(card, "id", None))
+        async with flow.pipe.user_job(user, m.chat.id, m.id, quota=False) as job:
+            if job is None:
+                return
+            work = ctx.cfg.downloads_dir / f"{job.id}-zip"
+            ctx.working_dirs.add(work)
+            try:
+                work.mkdir(parents=True, exist_ok=True)
+                async with flow.pipe.job_slot(user, job):
+                    src = Path(await ctx.client.download_media(m, file_name=str(work / "in" / "archive")
+                                                               + Path(_doc_name(m)).suffix.lower()))
+                    cap = int(getattr(ctx.cfg, "download_hard_cap_mb", 0) or 0) * 1024 * 1024 or 4 * 1024 ** 3
+                    try:
+                        files = await asyncio.to_thread(archives.extract, src, work / "out",
+                                                        max_files=MAX_ARCHIVE_FILES, max_total_bytes=cap)
+                    except archives.ArchiveError as exc:
+                        msg = {"too_many": _("📦 Too many files in this archive (max 50)."),
+                               "too_large": _("📦 Unpacked, this archive would be too big."),
+                               "password": _("📦 This archive has a password. I can't open it."),
+                               "unsafe": _("📦 This archive has unsafe paths, so I won't open it."),
+                               "unsupported": _("📦 I can't open this kind of archive here.")}.get(
+                            exc.code, _("📦 This archive looks damaged."))
+                        await ctx.send(m.chat.id, msg, None, m.id)
+                        return
+                limit = user.plan.max_bytes or 2 * 1024 ** 3
+                sent = 0
+                for f in files:
+                    if access_lost(ctx, user) or job.cancel.is_set():
+                        break
+                    if f.stat().st_size > limit:
+                        continue
+                    try:
+                        await with_flood_retry(lambda f=f: ctx.client.send_document(m.chat.id, str(f), file_name=f.name))
+                        sent += 1
+                    except BLOCKED_ERRORS:
+                        return
+                if sent:
+                    await flow.pipe.consume(user, cached=False)
+                await ctx.send(m.chat.id, _f("📦 Sent {n} of {total} file(s).", n=sent, total=len(files)), None, m.id)
+            except (BLOCKED_ERRORS + (UserFacingError,)):
+                return
+            except Exception:  # noqa: BLE001
+                log.warning("unzip failed", exc_info=True)
+                await ctx.send_error(m.chat.id, "generic", reply_to=m.id)
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+                ctx.working_dirs.discard(work)
+                await ctx.delete(m.chat.id, getattr(card, "id", None))

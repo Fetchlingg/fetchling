@@ -115,7 +115,7 @@ class Translations:
             except Exception:
                 pass  # Free provider unavailable: guarded paid fallback.
         return await trn.translate(self.ctx.db, self.ctx.cfg, user.id, card.original, target,
-                                   check=lambda: self.flow.features.check(job), alert=self.alert)
+                                   check=lambda: self.flow.features.check(job, user), alert=self.alert)
 
     async def run(self, user, msg, text):
         async with self.flow.features.job(user, msg.chat.id, msg.id) as work:
@@ -126,7 +126,7 @@ class Translations:
                 raise UserFacingError('translate_limit')
             sid, card = self.remember(user, text, srt=bool(trn.SRT.match(text.replace('\r\n','\n'))))
             card.translated = await self.translated(user, card, job)
-            self.flow.features.check(job)
+            self.flow.features.check(job, user)
             await self.render(user.id, sid, card, card.translated)
             await self.flow.pipe.consume(user, cached=False)
 
@@ -136,7 +136,7 @@ class Translations:
         if len(original) > self.ctx.cfg.translate_max_chars:
             raise UserFacingError('translate_limit')
         card.translated = await self.translated(user, card, job)
-        self.flow.features.check(job)
+        self.flow.features.check(job, user)
         await self.render(user.id, sid, card, card.translated)
         await self.flow.pipe.consume(user, cached=False)
 
@@ -183,7 +183,7 @@ class Translations:
                 if len(card.original) > self.ctx.cfg.translate_max_chars:
                     raise UserFacingError('translate_limit')
                 card.translated = await self.translated(user, card, job)
-                self.flow.features.check(job)
+                self.flow.features.check(job, user)
                 if not card.document and len(tr.messages(card.translated)) > 1:
                     # Telegram cannot turn a text message into a document. Edit the same
                     # card to a preview and send the complete translation as a file.

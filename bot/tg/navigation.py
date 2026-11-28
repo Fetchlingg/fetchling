@@ -164,7 +164,7 @@ class Navigation:
             async with self.flow.features.job(user, msg.chat.id, msg.id) as work:
                 if work:
                     choices = await self.flow.lyrics.search(text)
-                    self.flow.features.check(work[0])
+                    self.flow.features.check(work[0], user)
                     if choices:
                         sid = self.ctx.sessions.put(Session(user.id, '', results=choices))
                         rows = [[kb.Btn(trim(f"{item['artist']} - {item['title']}", 60), callback_data=f'ui:ly:{sid}:{i}')]

@@ -12,7 +12,7 @@ from pathlib import Path
 from .. import chapters as ch, media_tools as mt, transcripts as tr, speech
 from ..errors import UserFacingError
 from ..downloader import ProgressState
-from . import keyboards as kb, texts
+from . import keyboards as kb
 from .i18n import _, _f
 from .pipeline import Req, access_lost
 from .util import BLOCKED_ERRORS, with_flood_retry, chat_action
@@ -31,33 +31,22 @@ class Features:
     @asynccontextmanager
     async def job(self, user, chat_id, reply_to):
         ctx = self.ctx
-        async with self.pipe.quota_guard(user):
-            if access_lost(ctx, user):
-                await ctx.send(chat_id, texts.no_access(), None, reply_to)
-                yield None
-                return
-            if not await self.flow.uploads.allowed(user, chat_id, reply_to):
-                yield None
-                return
-            if await self.pipe.quota_blocked(user, cached=False):
-                await ctx.send_error(chat_id, 'quota', reply_to=reply_to)
-                yield None
-                return
-            job = ctx.user_jobs.start(user.id, chat_id, user.plan.max_jobs)
+        async with self.pipe.user_job(
+            user, chat_id, reply_to, check=lambda: self.flow.uploads.allowed(user, chat_id, reply_to),
+            cancel_task=True, show_access=True,
+        ) as job:
             if job is None:
-                await ctx.send_error(chat_id, 'busy', reply_to=reply_to)
                 yield None
                 return
-            job.lang, job.on_cancel = user.lang, asyncio.current_task().cancel
             status = None
+            entered = False
             try:
                 status = await ctx.send(chat_id, _('⏳ Working…'), kb.cancel_kb(job.id), reply_to)
                 from pyrogram import enums
-                async with ctx.scheduler.slot(user.plan.priority), chat_action(ctx.client, chat_id, enums.ChatAction.TYPING):
-                    self.check(job)
-                    if access_lost(ctx, user):   # the grant ran out or /revoke while this waited for a slot
-                        raise asyncio.CancelledError
-                    yield (job, status.id)
+                async with self.pipe.job_slot(user, job, cancel_task=True), chat_action(ctx.client, chat_id, enums.ChatAction.TYPING):
+                    self.check(job, user)
+                    entered = True
+                    yield (job, getattr(status, "id", None))
             except asyncio.CancelledError:
                 job.cancel.set()
                 if not ctx.drain_finished:
@@ -72,10 +61,11 @@ class Features:
                 status = None
             finally:
                 await ctx.delete(chat_id, getattr(status, 'id', None))
-                ctx.user_jobs.finish(job)
+            if not entered:
+                yield None
 
-    def check(self, job):
-        if job.cancel.is_set() or self.ctx.drain_finished:
+    def check(self, job, user):
+        if job.cancel.is_set() or self.ctx.drain_finished or access_lost(self.ctx, user):
             raise asyncio.CancelledError
 
     async def callback(self, user, sid, sess, msg, action, args):
@@ -122,6 +112,8 @@ class Features:
         if not srt:
             markup.inline_keyboard.append([kb.Btn(_('📄 Download .srt'), callback_data=f'tx:{sid}')])
         chunks = tr.messages(content)
+        if access_lost(self.ctx, user):
+            raise asyncio.CancelledError
         if srt or len(chunks) > 1:
             file = io.BytesIO(content.encode('utf-8'))
             file.name = 'transcript.srt' if srt else 'transcript.txt'
@@ -131,6 +123,8 @@ class Features:
         else:
             counted = False
             for i, chunk in enumerate(chunks):
+                if access_lost(self.ctx, user):
+                    raise asyncio.CancelledError
                 # Explicit plain parse mode avoids HTML/tag expansion and guarantees the 4096-unit cap.
                 from pyrogram import enums
                 sent = await with_flood_retry(lambda: self.ctx.client.send_message(chat_id, chunk,
@@ -192,7 +186,7 @@ class Features:
                 if not speech.enabled(ctx.cfg):
                     raise UserFacingError('no_captions')
                 cues = await self.speech_url(user, sess, info, job, status, msg.chat.id)
-            self.check(job)
+            self.check(job, user)
             if getattr(sess, 'translate', False):
                 await self.flow.translations.from_cues(user, msg, cues, job, source=sess)
             else:
@@ -215,18 +209,18 @@ class Features:
         cfg, ctx = self.ctx.cfg, self.ctx
         if getattr(cfg, 'stt_api_key', ''):
             from ..stt_guard import Guard
-            self.check(job)
+            self.check(job, user)
             async with mt.FFMPEG_SLOT:
                 info = await mt.probe(ctx.downloader._ffprobe, source)
             if not info['audio']:
                 raise UserFacingError('media_no_audio')
             guard = Guard(ctx.db, cfg, alert=self.stt_alert)
             return await speech.cloud(source, info['duration'], cfg, guard, user.id,
-                ctx.downloader._ffmpeg, ctx.downloader._ffprobe, lambda: self.check(job))
+                ctx.downloader._ffmpeg, ctx.downloader._ffprobe, lambda: self.check(job, user))
         if not cfg.whisper_model:
             raise UserFacingError('transcript_unavailable')
         async with mt.FFMPEG_SLOT:
-            self.check(job)
+            self.check(job, user)
             info = await mt.probe(ctx.downloader._ffprobe, source)
             if not info['audio']:
                 raise UserFacingError('media_no_audio')
@@ -240,7 +234,7 @@ class Features:
                 '-threads', '1', '-protocol_whitelist', 'file,pipe', '-format_whitelist', mt.DEMUXERS,
                 '-i', str(source), '-map', '0:a:0', '-t', str(cfg.whisper_max_duration + 1),
                 '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(wav)], cfg.media_timeout)
-            self.check(job)
+            self.check(job, user)
             return await speech.transcribe(wav, cfg)
 
     async def speech_url(self, user, sess, info, job, status, chat_id):
@@ -257,7 +251,7 @@ class Features:
             choice = dataclasses.replace(self.pipe.make_choice(user, kind='audio', audio_fmt='m4a'), sponsorblock=False)
             async def download():
                 async with mt.FFMPEG_SLOT:
-                    self.check(job)
+                    self.check(job, user)
                     return await ctx.downloader.download(sess.url, choice, info=info, max_bytes=min(user.plan.max_bytes,
                         cfg.media_max_input_mb * mt.MB), max_height=user.plan.max_height, extra_opts=None,
                         progress=ProgressState(), cancel=job.cancel, job_dir=root)
@@ -303,7 +297,7 @@ class Features:
                     if not got or not source.is_file() or source.stat().st_size > cfg.media_max_input_mb * mt.MB:
                         raise UserFacingError('media_size')
                     cues = await self.speech_file(user, source, job, status, msg.chat.id)
-                    self.check(job)
+                    self.check(job, user)
                     # A separate normal session owns the SRT result button.
                     from .pipeline import Session
                     result = Session(user.id, '', kind='audio')
@@ -359,14 +353,14 @@ class Features:
                 ctx.downloader.cleanup(root)
                 ctx.working_dirs.discard(root)
             try:
-                self.check(job)
+                self.check(job, user)
                 choice = self.pipe.make_choice(user, kind='audio', audio_fmt='m4a')
                 # Disable SponsorBlock so chapter times still refer to the original timeline.
                 choice = dataclasses.replace(choice, sponsorblock=False)
                 try:
                     async def download():
                         async with mt.FFMPEG_SLOT:
-                            self.check(job)
+                            self.check(job, user)
                             return await ctx.downloader.download(sess.url, choice, info=info,
                                 max_bytes=min(user.plan.max_bytes, ctx.cfg.media_max_input_mb * mt.MB),
                                 max_height=user.plan.max_height, extra_opts=None, progress=ProgressState(),
@@ -382,16 +376,16 @@ class Features:
                 for i, chapter in enumerate(chapters, 1):
                     if ctx.draining:
                         break
-                    self.check(job)
+                    self.check(job, user)
                     await ctx.edit(msg.chat.id, status, _f('🎵 Track {n}/{total}', n=i, total=len(chapters)),
                                    kb.cancel_kb(job.id))
                     output = root / f'track-{i:03}.mp3'
                     async with mt.FFMPEG_SLOT:
-                        self.check(job)
+                        self.check(job, user)
                         await ch.cut_track(ctx.downloader._ffmpeg, ctx.downloader._ffprobe, result.files[0],
                             output, chapter, ctx.cfg.media_timeout, album=info.title, artist=info.uploader or '',
                             number=i, total=len(chapters), cover=result.thumb, cap=user.plan.max_bytes)
-                    self.check(job)
+                    self.check(job, user)
                     send = ctx.client.send_document if choice.as_document else ctx.client.send_audio
                     kwargs = {} if choice.as_document else {'title': chapter.title, 'performer': info.uploader,
                                                             'thumb': str(result.thumb) if result.thumb else None}

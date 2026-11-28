@@ -403,52 +403,51 @@ class DownloadFlow:
         if not meta.get('title') or not meta.get('artist'):
             await ctx.send(msg.chat.id, _("📝 I couldn't find reliable lyrics for this song."), None, msg.id)
             return
-        job = ctx.user_jobs.start(user.id, msg.chat.id, user.plan.max_jobs)
-        if job is None:
-            await ctx.send_error(msg.chat.id, 'busy', reply_to=msg.id)
-            return
-        try:
-            async with ctx.track_activity():
-                found = await self.lyrics.lookup(meta['title'], meta['artist'], meta.get('duration'), meta.get('album'))
-                if not found:
-                    await ctx.send(msg.chat.id, _("📝 I couldn't find reliable lyrics for this song."), None, msg.id)
-                    return
-                # Check again after waiting for a queued lookup.
-                if job.cancel.is_set():
-                    return
-                if ctx.draining:
-                    await ctx.send_error(msg.chat.id, 'restarting', reply_to=msg.id)
-                    return
-                body = f"{meta['artist']} - {meta['title']}\nLRCLIB\n\n{found}"
-                from .translations import card_kb
-                text_sid, card = self.translations.remember(user, body)
-                markup = card_kb(text_sid)
-                if len(lyrics.split_text(body)) > 1:
-                    file = io.BytesIO(body.encode('utf-8'))
-                    file.name = 'lyrics.txt'
-                    sent = await with_flood_retry(lambda: ctx.client.send_document(
-                        msg.chat.id, file, reply_markup=markup, reply_parameters=ReplyParameters(message_id=msg.id)))
-                    card.message_id, card.document = sent.id, True
-                else:
-                    chunks = lyrics.split_text(body)
-                    for i, part in enumerate(chunks):
-                        if job.cancel.is_set():
-                            return
-                        sent = await with_flood_retry(lambda part=part: ctx.client.send_message(
-                            msg.chat.id, part, parse_mode=enums.ParseMode.DISABLED,
-                            reply_markup=markup if i == len(chunks)-1 else None,
-                            reply_parameters=ReplyParameters(message_id=msg.id)))
-                        card.message_id = sent.id
-                await self.pipe.consume(user, cached=False)
-        except lyrics.Unavailable:
-            await ctx.send(msg.chat.id, _("📝 Lyrics are unavailable right now. Please try again later."), None, msg.id)
-        except BLOCKED_ERRORS:
-            return
-        except Exception:
-            log.warning('lyrics lookup/delivery failed', exc_info=True)
-            await ctx.send(msg.chat.id, _("📝 Lyrics are unavailable right now. Please try again later."), None, msg.id)
-        finally:
-            ctx.user_jobs.finish(job)
+        async with self.pipe.user_job(user, msg.chat.id, msg.id, quota=False, locked=True) as job:
+            if job is None:
+                return
+            try:
+                async with ctx.track_activity():
+                    found = await self.lyrics.lookup(meta['title'], meta['artist'], meta.get('duration'), meta.get('album'))
+                    if access_lost(ctx, user):
+                        return
+                    if not found:
+                        await ctx.send(msg.chat.id, _("📝 I couldn't find reliable lyrics for this song."), None, msg.id)
+                        return
+                    # Check again after waiting for a queued lookup.
+                    if job.cancel.is_set():
+                        return
+                    if ctx.draining:
+                        await ctx.send_error(msg.chat.id, 'restarting', reply_to=msg.id)
+                        return
+                    body = f"{meta['artist']} - {meta['title']}\nLRCLIB\n\n{found}"
+                    from .translations import card_kb
+                    text_sid, card = self.translations.remember(user, body)
+                    markup = card_kb(text_sid)
+                    if len(lyrics.split_text(body)) > 1:
+                        file = io.BytesIO(body.encode('utf-8'))
+                        file.name = 'lyrics.txt'
+                        sent = await with_flood_retry(lambda: ctx.client.send_document(
+                            msg.chat.id, file, reply_markup=markup, reply_parameters=ReplyParameters(message_id=msg.id)))
+                        card.message_id, card.document = sent.id, True
+                    else:
+                        chunks = lyrics.split_text(body)
+                        for i, part in enumerate(chunks):
+                            if job.cancel.is_set() or access_lost(ctx, user):
+                                return
+                            sent = await with_flood_retry(lambda part=part: ctx.client.send_message(
+                                msg.chat.id, part, parse_mode=enums.ParseMode.DISABLED,
+                                reply_markup=markup if i == len(chunks)-1 else None,
+                                reply_parameters=ReplyParameters(message_id=msg.id)))
+                            card.message_id = sent.id
+                    await self.pipe.consume(user, cached=False)
+            except lyrics.Unavailable:
+                await ctx.send(msg.chat.id, _("📝 Lyrics are unavailable right now. Please try again later."), None, msg.id)
+            except BLOCKED_ERRORS:
+                return
+            except Exception:
+                log.warning('lyrics lookup/delivery failed', exc_info=True)
+                await ctx.send(msg.chat.id, _("📝 Lyrics are unavailable right now. Please try again later."), None, msg.id)
 
     async def start_choice(
         self, user: UserCtx, sess: Session, msg: Any, *, kind: str, height: int | None = None,

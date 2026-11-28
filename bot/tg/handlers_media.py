@@ -177,20 +177,12 @@ class UploadFlow:
     async def run(self, user, sess, chat_id, op, window=None):
         if sess.user_id != user.id or op not in mt.OPS:
             return
-        async with self.pipe.quota_guard(user):
-            if access_lost(self.ctx, user):
-                return
-            if not await self.allowed(user, chat_id, sess.message_id):
-                return
-            if await self.pipe.quota_blocked(user, cached=False):
-                await self.ctx.send_error(chat_id, 'quota', reply_to=sess.message_id)
-                return
-            job = self.ctx.user_jobs.start(user.id, chat_id, user.plan.max_jobs)
+        async with self.pipe.user_job(
+            user, chat_id, sess.message_id, check=lambda: self.allowed(user, chat_id, sess.message_id),
+            cancel_task=True,
+        ) as job:
             if job is None:
-                await self.ctx.send_error(chat_id, 'busy', reply_to=sess.message_id)
                 return
-            job.lang = user.lang
-            job.on_cancel = asyncio.current_task().cancel
             status_id = None
             try:
                 self.metadata_limits(sess.media)
@@ -199,9 +191,7 @@ class UploadFlow:
                 status = await self.ctx.send(chat_id, _('⏳ Working on your file…'), kb.cancel_kb(job.id), sess.message_id)
                 status_id = getattr(status, 'id', None)
                 # Scheduler makes toolbox work visible in the same global job queue as downloads.
-                async with self.ctx.scheduler.slot(user.plan.priority):
-                    if access_lost(self.ctx, user):   # revoked or expired while waiting for a slot
-                        raise UserFacingError('cancelled', 'access ended while queued')
+                async with self.pipe.job_slot(user, job):
                     async with asyncio.timeout(self.ctx.cfg.media_download_timeout + self.ctx.cfg.media_timeout):
                         await self._work(user, sess, chat_id, op, window, job, status_id)
             except asyncio.CancelledError:
@@ -216,7 +206,6 @@ class UploadFlow:
                 await self.ctx.delete(chat_id, status_id)
             finally:
                 job.on_cancel = None
-                self.ctx.user_jobs.finish(job)
 
     async def _work(self, user, sess, chat_id, op, window, job, status_id):
         ctx, media = self.ctx, sess.media
@@ -229,6 +218,8 @@ class UploadFlow:
                 def progress(current, total):
                     if current > ctx.cfg.media_max_input_mb * mt.MB or job.cancel.is_set():
                         ctx.client.stop_transmission()
+                if access_lost(ctx, user):
+                    raise asyncio.CancelledError
                 got = await asyncio.wait_for(ctx.client.download_media(media.file_id, file_name=str(source),
                                                                        progress=progress), ctx.cfg.media_download_timeout)
                 if not got or not source.is_file():
@@ -238,7 +229,7 @@ class UploadFlow:
                     raise UserFacingError('media_size')
                 await ctx.edit(chat_id, status_id, _('⏳ Waiting for the file toolbox…'), kb.cancel_kb(job.id))
                 async with mt.FFMPEG_SLOT:
-                    if job.cancel.is_set() or ctx.drain_finished:
+                    if job.cancel.is_set() or ctx.drain_finished or access_lost(ctx, user):
                         raise asyncio.CancelledError
                     await ctx.edit(chat_id, status_id, _('⏳ Working on your file…'), kb.cancel_kb(job.id))
                     async with asyncio.timeout(ctx.cfg.media_timeout):
@@ -266,6 +257,8 @@ class UploadFlow:
                             result = None
                 if job.cancel.is_set() or ctx.drain_finished:
                     raise asyncio.CancelledError
+                if access_lost(ctx, user):
+                    raise UserFacingError('cancelled', 'access ended')
                 if op == 'identify':
                     if result:
                         await self.result_card(user, chat_id, sess.message_id, result)
@@ -275,8 +268,6 @@ class UploadFlow:
                                        None, sess.message_id)
                     return
                 # Exact output and target caps were checked by transform; never split an oversized toolbox file.
-                if access_lost(ctx, user):   # revoked or expired while the file was being made
-                    raise UserFacingError('cancelled', 'access ended')
                 await ctx.edit(chat_id, status_id, _('📤 Sending your file…'), kb.cancel_kb(job.id))
                 send = {'audio': ctx.client.send_audio, 'video': ctx.client.send_video,
                         'animation': ctx.client.send_animation, 'voice': ctx.client.send_voice}[kind]
@@ -288,6 +279,8 @@ class UploadFlow:
                                   performer=(media.artist or info['artist'])[:100] or None)
                 elif kind == 'video' and ext == 'mp4':
                     kwargs['supports_streaming'] = True
+                if access_lost(ctx, user):
+                    raise asyncio.CancelledError
                 await with_flood_retry(lambda: send(chat_id, str(output), **kwargs))
                 await self.pipe.consume(user, cached=False)
             finally:
@@ -328,26 +321,21 @@ class UploadFlow:
         if sess.user_id != user.id or not isinstance(sess.extra, spotify.Track) or not await self.allowed(user, message.chat.id, message.id):
             return
         # Match using WP1, then the exact same tagged/cache-aware Pipeline request as a music link.
-        async with self.pipe.quota_guard(user):
-            if await self.pipe.quota_blocked(user, cached=False):
-                await self.ctx.send_error(message.chat.id, 'quota', reply_to=message.id)
-                return
-            job = self.ctx.user_jobs.start(user.id, message.chat.id, user.plan.max_jobs)
+        async with self.pipe.user_job(user, message.chat.id, message.id, cancel_task=True) as job:
             if job is None:
-                await self.ctx.send_error(message.chat.id, 'busy', reply_to=message.id)
                 return
-            job.lang, job.on_cancel = user.lang, asyncio.current_task().cancel
             status_id = None
             try:
                 status = await self.ctx.send(message.chat.id,
                     _f('🔎 Finding <b>{track}</b>…', track=esc(sess.extra.label)), kb.cancel_kb(job.id), message.id)
                 status_id = getattr(status, 'id', None)
+                if access_lost(self.ctx, user):
+                    return
                 url = await self.pipe.spotify_match(sess.extra)
             except Exception as exc:
                 await self.ctx.send_error(message.chat.id, self.ctx.error_code(exc, 'recognized song'), reply_to=message.id)
                 return
             finally:
-                self.ctx.user_jobs.finish(job)
                 await self.ctx.delete(message.chat.id, status_id)
         if not url:
             await self.ctx.send_error(message.chat.id, 'not_found', reply_to=message.id)
