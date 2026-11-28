@@ -34,7 +34,7 @@ HUB_RE = r'^ui:(home|cancel|help|help:(download|music|tools|access)|ly:[A-Za-z0-
 def match_label(text):
     # Exact whole-message matching only, including labels from stale keyboards.
     for action, label in LABELS.items():
-        if text == label or any(text == load_catalog(lang).get(label, label) for lang in ('nl','uk','de')):
+        if text == label or any(text == load_catalog(lang).get(label, label) for lang in ('nl',)):
             return action
     return None
 
