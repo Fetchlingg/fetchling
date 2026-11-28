@@ -12,29 +12,34 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
 import pytest
+from conftest import SID, URL, App, info, message, setup
+from conftest import translate_config as config
 
-from bot import translation as api, lyrics
+from bot import lyrics
+from bot import translation as api
 from bot.config import Settings
 from bot.db import Database, _run
 from bot.errors import UserFacingError
-from bot.translate_guard import Guard, BreakerOpen
-from bot.ui_state import Pending
-from bot.tg import keyboards as kb, texts
-from bot.tg.ctx import UserSettings
-from bot.tg.i18n import use_lang, load_catalog
-from bot.tg.navigation import LABELS, TOOLS, HUB_RE, match_label, reply_keyboard, hub_kb, help_kb, help_topic, register_navigation
-from bot.tg.handlers_user import register_user_handlers
-from bot.tg.translations import CALLBACK_RE, card_kb, register_translations
+from bot.tg import keyboards as kb
+from bot.tg import texts
 from bot.tg.app import configure_navigation
-from test_chapters_live import setup, SID, URL, info
-from test_media_uploads import message
-from test_reliability import App
-
-
-def config():
-    values = {f.name: f.default for f in dataclasses.fields(Settings) if f.name.startswith('translate_')}
-    return NS(**(values | {'translate_api_key': 'test-credential', 'admin_ids': frozenset({99}),
-        'translate_api_url': 'https://api.example.test/v1/chat/completions', 'translate_model': 'test-model'}))
+from bot.tg.ctx import UserSettings
+from bot.tg.handlers_user import register_user_handlers
+from bot.tg.i18n import load_catalog, use_lang
+from bot.tg.navigation import (
+    HUB_RE,
+    LABELS,
+    TOOLS,
+    help_kb,
+    help_topic,
+    hub_kb,
+    match_label,
+    register_navigation,
+    reply_keyboard,
+)
+from bot.tg.translations import CALLBACK_RE, card_kb, register_translations
+from bot.translate_guard import BreakerOpen, Guard
+from bot.ui_state import Pending
 
 
 async def environment(tmp_path):

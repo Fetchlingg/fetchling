@@ -4,20 +4,19 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
 import pytest
+from conftest import SID, App, setup
+from conftest import translate_config as config
 
-from bot import conversion as cv, media_tools as mt
+from bot import conversion as cv
+from bot import media_tools as mt
 from bot.db import Database
-from bot.ui_state import Pending
 from bot.tg import keyboards as kb
 from bot.tg.conversions import format_menu
-from bot.tg.handlers_media import UploadSession, header, menu
-from bot.tg.handlers_media import register_media_handlers
+from bot.tg.handlers_media import UploadSession, header, menu, register_media_handlers
 from bot.tg.handlers_user import register_user_handlers
 from bot.tg.i18n import use_lang
-from bot.tg.navigation import TOOLS, help_kb
-from test_navigation_translation import config
-from test_chapters_live import setup, SID
-from test_reliability import App
+from bot.tg.navigation import help_kb
+from bot.ui_state import Pending
 
 
 @pytest.mark.parametrize('lang', ['en', 'nl', 'uk', 'de'])
@@ -73,6 +72,9 @@ def test_convert_reuses_upload_card_with_send_fallback(tmp_path, monkeypatch, ed
         conv.receive = AsyncMock(return_value=tmp_path / 'fake.png')
         conv.inspect = AsyncMock(return_value=('png', {}))
         monkeypatch.setattr(cv, 'office_available', AsyncMock(return_value=False))
+        from bot.tg import conversions
+
+        monkeypatch.setattr(conversions, 'importlib', NS(util=NS(find_spec=lambda name: name == 'PIL')))
         ctx.edit.return_value = edit_ok
         sess = UploadSession(1, mt.Media('id', 'file', 'picture.png', 100), 10)
         await conv.show(user, SID, sess, 1, edit_id=20)

@@ -9,7 +9,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from bot import media_tools as mt, stt_api as api
+from bot import media_tools as mt
+from bot import stt_api as api
 from bot.errors import UserFacingError
 
 
@@ -103,9 +104,18 @@ def test_database_reopens_twice_without_data_loss(tmp_path):
     asyncio.run(run())
 
 
-def test_real_child_timeout_and_cancel_are_reaped(tmp_path):
+def test_real_child_timeout_and_cancel_are_reaped(tmp_path, monkeypatch):
+    real_spawn = asyncio.create_subprocess_exec
+    children = []
+
+    async def spawn(*args, **kwargs):
+        child = await real_spawn(*args, **kwargs)
+        children.append(child)
+        return child
+
+    monkeypatch.setattr(asyncio, 'create_subprocess_exec', spawn)
+
     async def run():
-        import os
         for cancel in (False, True):
             pidfile = tmp_path / ('cancel.pid' if cancel else 'timeout.pid')
             code = 'import os,time,pathlib; pathlib.Path(' + repr(str(pidfile)) + ').write_text(str(os.getpid())); time.sleep(30)'
@@ -116,6 +126,5 @@ def test_real_child_timeout_and_cancel_are_reaped(tmp_path):
                 task.cancel()
             with pytest.raises((TimeoutError, asyncio.CancelledError)):
                 await task
-            with pytest.raises(ProcessLookupError):
-                os.kill(int(pidfile.read_text()), 0)
+            assert children[-1].returncode is not None
     asyncio.run(run())

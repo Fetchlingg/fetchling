@@ -1,8 +1,5 @@
 """Hostile-input, bounded parser, argv, menu, lifecycle and Unix socket contracts."""
 import asyncio
-import dataclasses
-import io
-import json
 import os
 import re
 import struct
@@ -13,12 +10,15 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
 import pytest
-from bot import conversion as cv, convert_worker as cw, media_tools as mt
+from conftest import INFO, SID, context
+
+from bot import conversion as cv
+from bot import convert_worker as cw
+from bot import media_tools as mt
 from bot.errors import UserFacingError
-from bot.tg.conversions import format_menu, CALLBACK_RE
+from bot.tg.conversions import CALLBACK_RE, format_menu
 from bot.tg.handlers_media import UploadSession
 from tools import convert_service as svc
-from test_media_uploads import context, message, INFO, SID
 
 # The converter sandbox (rlimits, process groups, Unix sockets, nice) only exists on Linux.
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="needs Linux")
@@ -156,8 +156,8 @@ def test_pdf_real_text_and_page_images(tmp_path):
 
 
 def test_album_pdf_orientation_metadata_and_aggregate_cap(tmp_path):
-    from PIL import Image
     import pypdfium2
+    from PIL import Image
     paths=[tmp_path/'a.png',tmp_path/'b.png']
     for p in paths:
         Image.new('RGB',(80,80),'red').save(p)

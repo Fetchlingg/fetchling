@@ -8,54 +8,21 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
 import pytest
-
+from conftest import INFO, SID, context, message
 from pyrogram import enums
 
 from bot import media_tools as mt
 from bot.db import Database
-from bot.config import Settings
-import dataclasses
 from bot.errors import UserFacingError
-from bot.tg.ctx import Ctx, UserSettings
-from bot.tg.handlers_download import DownloadFlow, CUT_RANGE_RE
-from bot.tg.handlers_media import UploadSession, CALLBACK_RE, menu, cover_bytes, safe_track_url
+from bot.tg.handlers_download import CUT_RANGE_RE
+from bot.tg.handlers_media import (
+    CALLBACK_RE,
+    UploadSession,
+    cover_bytes,
+    menu,
+    safe_track_url,
+)
 from bot.tg.pipeline import Pipeline, Session
-
-INFO = dict(duration=10, video='h264', audio='aac', title='Song', artist='Artist', cover=False)
-SID = '12345678'
-
-
-def message(kind, **kwargs):
-    obj = NS(file_id='file', file_size=123, file_name='sample.mp4', duration=10, **kwargs)
-    fields = {k: None for k in ('voice','video_note','audio','video','animation','document')}
-    fields[kind] = obj
-    return NS(**fields, id=10, chat=NS(id=1), from_user=NS(id=1))
-
-
-def context(tmp_path):
-    cfg = NS(max_concurrent_jobs=2, flood_ungranted=3, flood_window=10, brand='Test',
-             downloads_dir=tmp_path, media_max_input_mb=1, media_max_duration=60, media_max_output_mb=2000,
-             media_gif_max_mb=10, media_timeout=10,
-             media_download_timeout=10, recognition_timeout=5, recognition_enabled=True)
-    for field in dataclasses.fields(Settings):
-        if field.name.startswith('convert'):
-            setattr(cfg, field.name, field.default)
-    ctx = Ctx(cfg, None, NS(_ffprobe='ffprobe', _ffmpeg='ffmpeg'), None)
-    ctx.send = AsyncMock(return_value=NS(id=20))
-    ctx.send_error = AsyncMock()
-    ctx.edit = AsyncMock()
-    ctx.delete = AsyncMock()
-    async def download(file, *, file_name, **kwargs):
-        Path(file_name).write_bytes(b'input')
-        return file_name
-    ctx.client = NS(download_media=AsyncMock(side_effect=download), stop_transmission=lambda: None,
-                    **{f'send_{k}': AsyncMock(return_value=NS(id=30)) for k in ('audio', 'video', 'voice', 'document', 'animation', 'photo')})
-    pipe = Pipeline(ctx)
-    pipe.consume = AsyncMock()
-    pipe.quota_blocked = AsyncMock(return_value=False)
-    user = NS(id=1, lang='en', settings=UserSettings(), plan=NS(has_access=True, max_jobs=1, daily_limit=1,
-                                                             priority=1, max_bytes=mt.MB))
-    return ctx, DownloadFlow(ctx, pipe), user
 
 
 def fake_engine(monkeypatch):
@@ -107,11 +74,12 @@ def test_menu_callbacks_relevance_and_length(kind):
 @pytest.mark.parametrize('op', sorted(mt.OPS))
 def test_ffmpeg_argv(op):
     ext, _ = mt.output_type(op, INFO)
-    cmds = mt.commands('/usr/bin/ffmpeg',Path('/scratch/input;evil'),Path('/scratch/out.'+ext),op,INFO,50*mt.MB)
+    source = Path('/scratch/input;evil')
+    cmds = mt.commands('/usr/bin/ffmpeg',source,Path('/scratch/out.'+ext),op,INFO,50*mt.MB)
     for cmd in cmds:
         assert isinstance(cmd,list) and all(isinstance(v,str) for v in cmd)
         assert cmd[:3] == ['nice','-n','15'] if os.name != 'nt' else cmd[0] == '/usr/bin/ffmpeg'
-        assert '/scratch/input;evil' in cmd and '-nostdin' in cmd and '-protocol_whitelist' in cmd
+        assert str(source) in cmd and '-nostdin' in cmd and '-protocol_whitelist' in cmd
         assert cmd[cmd.index('-format_whitelist')+1] == mt.DEMUXERS
         assert not {'hls','concat','dash'} & set(mt.DEMUXERS.split(','))
         assert cmd[cmd.index('-threads')+1] == '1'
@@ -270,7 +238,7 @@ def test_registration_routing_and_no_access_upload_silence(tmp_path):
         ctx.send.assert_not_awaited()
         # Pyrogram's actual composed filter excludes groups and accepts every native type.
         for kind in ('voice','video_note','audio','video','animation','document'):
-            from pyrogram.types import Message, Chat
+            from pyrogram.types import Chat, Message
             msg=Message(id=10,chat=Chat(id=1,type=enums.ChatType.PRIVATE),**{kind:message(kind).__dict__[kind]})
             assert await messages[0][0](None,msg)
             msg.chat.type=enums.ChatType.GROUP
@@ -505,6 +473,7 @@ def test_recognition_transport_fixed_host_bounded_and_no_redirects(monkeypatch):
 def test_optional_worker_missing_package_and_identity_only(monkeypatch):
     import builtins
     import sys
+
     from bot import recognize_worker as worker
     async def go():
         real_import=builtins.__import__

@@ -1,27 +1,25 @@
 """Offline contracts: chapter jobs, durable live waits, captions, and disabled/lazy speech."""
 import asyncio
-import json
 import re
-import shutil
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
 import pytest
+from conftest import SID, URL, info, message, setup
 
-from bot import chapters as ch, transcripts as tr, speech, media_tools as mt
+from bot import chapters as ch
+from bot import media_tools as mt
+from bot import speech
+from bot import transcripts as tr
 from bot.db import Database
-from bot.downloader import Choice, MediaInfo
+from bot.downloader import Choice
 from bot.errors import UserFacingError
 from bot.tg import keyboards as kb
-from bot.tg.handlers_download import register_download_handlers
 from bot.tg.handlers_media import UploadSession, menu
 from bot.tg.live import LiveWaits, next_delay
 from bot.tg.pipeline import Req, Session
-from test_media_uploads import context, message
 
-URL = 'https://www.youtube.com/watch?v=abcdefghijk'
-SID = '12345678'
 AUTO = b'''WEBVTT
 Kind: captions
 Language: en
@@ -45,33 +43,9 @@ Another paragraph.
 '''
 
 
-def info(raw=None, live=False):
-    return MediaInfo(URL, URL, 'Youtube', 'abcdefghijk', 'Mix', 'Artist', 30, None, live,
-                     False, [], [720], True, {}, raw or {})
-
-
 def chapter_info():
     return info({'chapters': [{'title': 'First', 'start_time': 0}, {'title': 'Second', 'start_time': 10},
                               {'title': 'Third', 'start_time': 20}]})
-
-
-def setup(tmp_path):
-    ctx, flow, user = context(tmp_path)
-    ctx.cfg.chapters_max = 60
-    ctx.cfg.live_wait_limit = 5
-    ctx.cfg.live_wait_hours = 24
-    ctx.cfg.whisper_model = ''
-    ctx.cfg.whisper_max_duration = 600
-    ctx.cfg.whisper_timeout = 30
-    ctx.cfg.data_dir = tmp_path
-    ctx.cfg.admin_ids = frozenset()
-    ctx.cfg.languages = ('en',)
-    user.plan.max_height = 720
-    user.plan.extra_args = True
-    ctx.client.send_message = AsyncMock(return_value=NS(id=40))
-    ctx.downloader.cleanup = lambda root: shutil.rmtree(root, ignore_errors=True)
-    ctx.downloader.download = AsyncMock()
-    return ctx, flow, user
 
 
 def test_chapter_normalization_and_safe_fallback():
@@ -132,8 +106,9 @@ def test_split_one_download_order_quota_cleanup(tmp_path,monkeypatch,stop):
     async def go():
         ctx, flow, user = setup(tmp_path)
         async def download(*args,**kw):
-            from bot.downloader import Downloader
             import inspect
+
+            from bot.downloader import Downloader
             inspect.signature(Downloader.download).bind(ctx.downloader,*args,**kw)
             p=kw['job_dir']/'source.m4a'; p.write_bytes(b'audio')
             assert mt.FFMPEG_SLOT.locked()
@@ -390,8 +365,8 @@ def test_live_offer_never_downloads_in_foreground(tmp_path, mode):
 
 
 def test_metadata_probe_accepts_upcoming_without_formats(tmp_path,monkeypatch):
-    from bot.downloader import Downloader
     from bot import downloader
+    from bot.downloader import Downloader
     dl=Downloader.__new__(Downloader)
     dl.cfg=NS(downloads_dir=tmp_path,playlist_max_items=50,fallback_proxy=None)
     dl.cookies=NS(job_cookiefile=lambda root:None)

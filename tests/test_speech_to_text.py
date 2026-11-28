@@ -4,8 +4,8 @@ import dataclasses
 import io
 import json
 import re
-import ssl
 import socket
+import ssl
 import threading
 import time
 import traceback
@@ -15,16 +15,17 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
 import pytest
+from conftest import SID, URL, info, message, setup
 
-from bot import speech, stt_api as api, media_tools as mt
+from bot import media_tools as mt
+from bot import speech
+from bot import stt_api as api
 from bot.config import Settings
 from bot.db import Database, _run
 from bot.errors import UserFacingError
-from bot.stt_guard import Guard, BreakerOpen
-from bot.tg.handlers_media import UploadSession, CALLBACK_RE, menu
+from bot.stt_guard import BreakerOpen, Guard
+from bot.tg.handlers_media import CALLBACK_RE, UploadSession
 from bot.tg.pipeline import Session
-from test_media_uploads import message
-from test_chapters_live import setup, info, SID, URL
 
 
 def config():
@@ -259,7 +260,7 @@ def test_unconfigured_or_plain_http_never_uploads(monkeypatch, change):
 
 
 def test_google_ai_studio_sends_audio_in_a_chat_message(tmp_path, monkeypatch):
-    import base64, json
+    import base64
     file = tmp_path/'private-user-123.mp3'; file.write_bytes(b'FAKE_AUDIO')
     cfg = config(); cfg.ai_provider = 'google'; cfg.stt_model = 'gemini-flash-latest'
     cfg.stt_api_url = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'

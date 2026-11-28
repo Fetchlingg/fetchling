@@ -1,35 +1,19 @@
 """Regression tests for quota races, history access and feed recovery."""
 import asyncio
-import json
-from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
-import pytest
+
+from conftest import App, opened, user
 from pyrogram.types import ForceReply
-from bot.db import Database
-from bot.tg import texts
+
 from bot.downloader import Choice
+from bot.tg import texts
 from bot.tg.ctx import Ctx, UserSettings
 from bot.tg.handlers_download import register_download_handlers
-from bot.tg.pipeline import Pipeline, Req
 from bot.tg.handlers_user import register_user_handlers
+from bot.tg.pipeline import Pipeline, Req
 from bot.tg.subscriptions import MAX_DELIVERY_ATTEMPTS, Subscriptions
 
-class App:
-    def __init__(self):
-        self.handlers={}
-        self.copy_message=AsyncMock(return_value=NS(id=99))
-        self.send_document=AsyncMock()
-    def deco(self,*a,**kw):
-        def register(f): self.handlers[f.__name__]=f; return f
-        return register
-    on_message=on_callback_query=on_inline_query=deco
-
-def user(uid=5,access=True,limit=0):
-    return NS(id=uid,lang='en',plan=NS(has_access=access,daily_limit=limit,allow_any_filetype=True,max_jobs=3))
-
-async def opened(tmp):
-    db=Database(); await db.connect(tmp/'test.db'); await db.upsert_user(5,'u','U'); return db
 
 def test_quota_serializes_concurrent_cache_requests(tmp_path):
     async def go():
@@ -47,7 +31,7 @@ def test_quota_serializes_concurrent_cache_requests(tmp_path):
             assert results.count(True)==1
             assert pipe.send_cached.await_count==1
             assert await db.get_usage_today(5)==1
-            assert not pipe._quota_locks
+            assert not pipe.quota._locks
         finally: await db.close()
     asyncio.run(go())
 
