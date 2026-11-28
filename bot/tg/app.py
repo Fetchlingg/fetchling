@@ -12,6 +12,7 @@ from pyrogram.types import BotCommand, BotCommandScopeChat
 from ..downloader import Choice
 from .access_gate import register_access_gate
 from .ctx import Ctx
+from .doctor import register_doctor
 from .fastclient import FastClient
 from .handlers_admin import register_admin_handlers
 from .handlers_download import DownloadFlow, register_download_handlers
@@ -58,7 +59,8 @@ def owner_commands():
         BotCommand("cookies", "Cookie status (send a file with caption /cookies to add)"),
         BotCommand("admin", "Bot status"),
         BotCommand("health", "Site failures, cookies, disk"),
-        BotCommand("update", "Update yt-dlp and restart"),
+        BotCommand("doctor", _("Check the local setup")),
+        BotCommand("update", _("Check and install downloader updates")),
         BotCommand("backup", "Send a database backup now"),
         BotCommand("logs", "Last 100 log lines"),
         BotCommand("uncache", "Forget a cached link: /uncache <url>"),
@@ -90,6 +92,11 @@ async def configure_navigation(client, cfg):
         log.warning("Could not configure Telegram Menu button")
     try:
         await client.set_bot_commands(owner_commands(), scope=BotCommandScopeChat(cfg.owner_id))
+        for lang in cfg.languages:
+            with use_lang(lang):
+                await client.set_bot_commands(
+                    owner_commands(), scope=BotCommandScopeChat(cfg.owner_id), language_code=lang
+                )
     except Exception:
         log.warning("Could not set the owner's command menu (send /start to the bot once, then restart it)")
 
@@ -234,6 +241,7 @@ def build_app(cfg: "Settings", db: "Database", downloader: "Downloader", cookies
     ctx.wait_sticker = WaitSticker(client, ctx.cfg.wait_sticker_pack) if ctx.cfg.wait_sticker_pack else None
     register_self_guard(client)
     register_admin_handlers(client, ctx)
+    register_doctor(client, ctx)
     register_access_gate(client, ctx)  # not the owner and not granted -> "private bot" card, nothing else
     from .join_and_groups import register_join_and_groups
 

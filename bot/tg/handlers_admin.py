@@ -6,8 +6,9 @@
 /admin               bot status: version, jobs, cookies, counts
 /cookies             cookie status; send a cookie file with the caption /cookies to add one
 /uncache <url>       forget the cached copy of a link
-/update              update yt-dlp and restart
+/update              check downloader updates and restart if they pass
 /health              site failures, cookies, disk, AI budgets
+/doctor              check the local setup
 /backup              send a database backup now
 /logs                last 100 log lines
 
@@ -204,12 +205,16 @@ async def users_text(ctx: Ctx) -> str:
 # --------------------------------------------------------------------------- registration
 
 
-def register_admin_handlers(app: Client, ctx: Ctx) -> None:
+def owner_filter(ctx: Ctx) -> filters.Filter:
     ids = ctx.cfg.admin_ids
-    update_lock = asyncio.Lock()
-    is_admin = filters.create(
+    return filters.create(
         lambda _, __, u: bool(getattr(u, "from_user", None)) and u.from_user.id in ids, name="IsOwner"
     )
+
+
+def register_admin_handlers(app: Client, ctx: Ctx) -> None:
+    update_lock = asyncio.Lock()
+    is_admin = owner_filter(ctx)
     private_admin = filters.private & is_admin
 
     def args_of(m: Message) -> list[str]:

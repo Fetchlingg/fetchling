@@ -575,14 +575,20 @@ def test_telegram_commands_metadata_and_owner_menu():
         client = NS(set_bot_commands=AsyncMock(), invoke=AsyncMock(), resolve_peer=AsyncMock(return_value="self-peer"))
         await configure_navigation(client, NS(languages=languages, owner_id=42))
         calls = client.set_bot_commands.await_args_list
-        assert [c.kwargs.get("language_code") for c in calls[:-1]] == ["", *languages]
+        user_menus = [c for c in calls if "scope" not in c.kwargs]
+        owner_menus = [c for c in calls if "scope" in c.kwargs]
+        assert [c.kwargs.get("language_code") for c in user_menus] == ["", *languages]
+        assert [c.kwargs.get("language_code") for c in owner_menus] == [None, *languages]
         for call in calls:
             assert {"tools", "convert", "song", "transcribe", "translate"} <= {c.command for c in call.args[0]}
             assert "premium" not in {c.command for c in call.args[0]}
-        owner_menu = calls[-1]
-        assert owner_menu.kwargs["scope"].chat_id == 42
-        assert {"grant", "revoke", "users", "cookies"} <= {c.command for c in owner_menu.args[0]}
-        assert not {"grant", "revoke"} & {c.command for call in calls[:-1] for c in call.args[0]}
+        for call in owner_menus:
+            assert call.kwargs["scope"].chat_id == 42
+            assert {"grant", "revoke", "users", "cookies", "doctor"} <= {c.command for c in call.args[0]}
+        assert not {"grant", "revoke", "doctor"} & {c.command for call in user_menus for c in call.args[0]}
+        assert next(c.description for c in owner_menus[-1].args[0] if c.command == "doctor") == (
+            "Controleer de lokale installatie"
+        )
         metadata = [c.args[0] for c in client.invoke.await_args_list[:-1]]
         assert all(len(m.description) <= 512 and len(m.about) <= 120 for m in metadata)
         assert client.invoke.await_args.args[0].user_id == "self-peer"

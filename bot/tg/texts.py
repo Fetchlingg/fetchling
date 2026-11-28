@@ -165,7 +165,10 @@ OWNER_HELP = (
 
 
 def help_text(brand: str, is_owner: bool = False) -> str:
-    return _("❓ <b>Help</b>\nPick a topic to see how it works.") + (OWNER_HELP if is_owner else "")
+    heading = _("❓ <b>Help</b>\nPick a topic to see how it works.")
+    if is_owner:
+        return heading + OWNER_HELP + "\n" + _("/doctor — check the local setup")
+    return heading
 
 
 def status_text(name: str, until: int, used: int, limit: int, total: int, max_mb: int, user_id: int = 0) -> str:
