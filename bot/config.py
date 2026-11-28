@@ -63,6 +63,7 @@ class Settings:
 
     # languages offered on this bot (first = default when the user's Telegram language isn't offered)
     languages: tuple[str, ...] = ("en", "nl")
+    wait_sticker_pack: str = ""     # sticker pack short name for the "working on it" sticker, "" = off
 
     # channel / playlist subscriptions (/following)
     subs_enabled: bool = True
@@ -191,14 +192,6 @@ def _float(name: str, default: float) -> float:
         raise _ConfigError(f"{name} must be a number.") from None
 
 
-def _opt_int(name: str) -> int | None:
-    value = _raw(name)
-    if value is None:
-        return None
-    try:
-        return int(value)
-    except ValueError:
-        raise _ConfigError(f"{name} must be a whole number (for example -1001234567890).") from None
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -305,6 +298,7 @@ def _build(base_dir: Path) -> Settings:
         base_dir=base_dir,
         home_dir=home_dir,
         brand=_raw("BRAND_NAME") or "Fetchling",
+        wait_sticker_pack=(_raw("WAIT_STICKER_PACK") or "").strip(),
         bot_token=_raw("BOT_TOKEN") or "",
         api_id=_int("API_ID", 0),
         api_hash=_raw("API_HASH") or "",

@@ -48,7 +48,6 @@ def user_commands():
     ]
 
 
-USER_COMMANDS = user_commands()
 
 
 def owner_commands():
@@ -210,7 +209,7 @@ def build_app(cfg: "Settings", db: "Database", downloader: "Downloader", cookies
     ctx.subs = Subscriptions(ctx, flow.pipe)
     ctx.health = Health(ctx)
     from .wait_sticker import WaitSticker
-    ctx.wait_sticker = WaitSticker(client)
+    ctx.wait_sticker = WaitSticker(client, ctx.cfg.wait_sticker_pack) if ctx.cfg.wait_sticker_pack else None
     register_self_guard(client)
     register_admin_handlers(client, ctx)
     register_access_gate(client, ctx)          # not the owner and not granted -> "private bot" card, nothing else
