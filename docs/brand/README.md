@@ -1,12 +1,15 @@
 # Fetchling brand
 
-A faceted, low-poly bird facing right — part fletchling (a made-up species), part arrow fletching — with three tail vanes shaped like the feathers on the back of an arrow, a Telegram-blue eye, and a subtle download-arrow hint in the wing.
+A folded-paper bird in flight. It's flat, but it reads as 3D: the light comes from the top left, so the faces
+on top are light and the belly is dark. The split tail is also the fletching at the back of an arrow.
 
-**Palette:** warm orange-red body (`#FF6B35` / `#E2522A` / `#B83C1E`), cream belly (`#FFE8D1` / `#F2CDA8`), deep navy accents (`#1F2A44` / `#2E3D5C`), Telegram blue eye (`#2AABEE`), avatar background (`#FFF4EA`).
+| File | Use |
+|---|---|
+| `fetchling-mark.svg` | The bird on its own (README, website, icons). Works on light and dark backgrounds. |
+| `fetchling-avatar.svg` / `.png` | The bot's profile photo (640x640). Upload the PNG in @BotFather: `/setuserpic`. |
+| `social-preview.png` | GitHub social preview (1280x640): repository Settings, then Social preview. |
 
-These assets may be reused under the project's MIT licence.
+Colours: `#A5B1FF` and `#C7CEFF` (light faces), `#6271F5` (sides), `#4049C9` and `#262C80` (shadow),
+`#FFC24B` and `#F29E1F` (beak), `#12152E` (eye), `#EEF0FF` (background).
 
-- `fletchling-logo-light.svg` has a navy wordmark for light backgrounds.
-- `fletchling-logo-dark.svg` has a cream wordmark for dark backgrounds.
-- `fletchling-mark.svg` contains the bird on its own.
-- `fletchling-avatar.svg` is for the bot's profile photo. Export it as a PNG and upload it via @BotFather.
+These files may be reused under the project's MIT licence.

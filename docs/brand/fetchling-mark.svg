@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Fetchling">
+ <title>Fetchling</title>
+ <!-- A folded-paper bird: light from the top left, so top faces are light and the belly is dark.
+      The split tail doubles as the fletching on the back of an arrow. -->
+ <g transform="translate(-22,24)">
+  <polygon fill="#A5B1FF" points="214,250 86,228 130,282 210,290"/>
+  <polygon fill="#262C80" points="210,290 130,282 100,338 206,330"/>
+  <polygon fill="#6271F5" points="300,150 282,212 214,250 206,330 420,290 400,222"/>
+  <polygon fill="#A5B1FF" points="300,150 250,168 214,250 282,212"/>
+  <polygon fill="#4049C9" points="420,290 330,372 206,330"/>
+  <polygon fill="#A5B1FF" points="300,150 360,92 418,140 366,168"/>
+  <polygon fill="#6271F5" points="300,150 366,168 418,140 414,196 400,222"/>
+  <polygon fill="#FFC24B" points="418,140 470,170 416,170"/>
+  <polygon fill="#F29E1F" points="416,170 470,170 414,196"/>
+  <polygon fill="#C7CEFF" points="372,236 200,96 230,196"/>
+  <polygon fill="#4049C9" points="372,236 230,196 250,262"/>
+  <circle cx="378" cy="150" r="11" fill="#12152E"/>
+  <circle cx="374" cy="146" r="3.6" fill="#fff"/>
+ </g>
+</svg>

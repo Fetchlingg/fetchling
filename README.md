@@ -1,8 +1,5 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/fletchling-logo-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/brand/fletchling-logo-light.svg">
-  <img src="docs/brand/fletchling-logo-light.svg" alt="Fetchling" width="480">
-</picture>
+<p align="center"><img src="docs/brand/fetchling-mark.svg" alt="" width="150"></p>
+<h1 align="center">Fetchling</h1>
 
 [![Tests](https://github.com/YOUR_GITHUB_NAME/fetchling/actions/workflows/tests.yml/badge.svg)](https://github.com/YOUR_GITHUB_NAME/fetchling/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)

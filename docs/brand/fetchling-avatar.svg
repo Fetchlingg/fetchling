@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" role="img" aria-label="Fetchling">
+ <title>Fetchling</title>
+ <!-- Bot profile photo. Telegram crops it to a circle, so the bird stays inside the middle 80%. -->
+ <rect width="640" height="640" fill="#EEF0FF"/>
+ <g transform="translate(320,320) scale(1.22) translate(-256,-256) translate(-22,24)">
+  <polygon fill="#A5B1FF" points="214,250 86,228 130,282 210,290"/>
+  <polygon fill="#262C80" points="210,290 130,282 100,338 206,330"/>
+  <polygon fill="#6271F5" points="300,150 282,212 214,250 206,330 420,290 400,222"/>
+  <polygon fill="#A5B1FF" points="300,150 250,168 214,250 282,212"/>
+  <polygon fill="#4049C9" points="420,290 330,372 206,330"/>
+  <polygon fill="#A5B1FF" points="300,150 360,92 418,140 366,168"/>
+  <polygon fill="#6271F5" points="300,150 366,168 418,140 414,196 400,222"/>
+  <polygon fill="#FFC24B" points="418,140 470,170 416,170"/>
+  <polygon fill="#F29E1F" points="416,170 470,170 414,196"/>
+  <polygon fill="#C7CEFF" points="372,236 200,96 230,196"/>
+  <polygon fill="#4049C9" points="372,236 230,196 250,262"/>
+  <circle cx="378" cy="150" r="11" fill="#12152E"/>
+  <circle cx="374" cy="146" r="3.6" fill="#fff"/>
+ </g>
+</svg>
