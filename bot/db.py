@@ -445,16 +445,6 @@ class Database:
             return 0
         return int(row["day_count"])
 
-    async def all_user_ids(self, only_active_days: int | None = None) -> list[int]:
-        """All user ids, or (with only_active_days=N) users whose last quota day falls in the last N days."""
-        if only_active_days is None:
-            rows = await self._read("SELECT id FROM users ORDER BY id")
-        else:
-            cutoff = (datetime.now(timezone.utc).date() - timedelta(days=max(0, only_active_days - 1)))
-            rows = await self._read(
-                "SELECT id FROM users WHERE day >= ? ORDER BY id", (cutoff.isoformat(),)
-            )
-        return [int(row["id"]) for row in rows]
 
     # ----- cache -----------------------------------------------------------------------------
 

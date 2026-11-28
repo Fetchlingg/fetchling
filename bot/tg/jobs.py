@@ -72,8 +72,6 @@ class Scheduler:
     def slot(self, priority: int) -> Ticket:
         return Ticket(self, priority, next(self._seq))
 
-    def queue_position(self, ticket: Ticket) -> int:
-        return self.position_of(ticket)
 
     def position_of(self, ticket: Ticket) -> int:
         if ticket.acquired or ticket.cancelled or ticket._fut is None:
@@ -125,8 +123,6 @@ class Inflight:
     def __init__(self) -> None:
         self._tasks: dict[str, asyncio.Future[Any]] = {}
 
-    def is_running(self, key: str) -> bool:
-        return key in self._tasks
 
     def __len__(self) -> int:
         return len(self._tasks)

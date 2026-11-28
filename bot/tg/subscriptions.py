@@ -38,7 +38,6 @@ if TYPE_CHECKING:  # pragma: no cover
 
 log = logging.getLogger(__name__)
 
-SEEN_KEEP = 500
 FEED_GAP = (4.0, 9.0)          # pause between two feed checks (seconds)
 LOOP_TICK = 60.0               # how often the loop looks for due feeds
 FAILS_BEFORE_WARN = 12         # ~6 h of failures at the default 30-min interval -> tell the admin once

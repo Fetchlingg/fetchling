@@ -79,11 +79,8 @@ RETRY_CODES = frozenset({"bot_check", "rate_limited", "timeout", "generic"})
 
 # Plain constants are kept for older call sites; render them with _(CONSTANT).
 SESSION_EXPIRED = N_("This menu expired. Please send the link again.")
-NOT_YOURS = N_("This button isn't for you.")
 NO_ACTIVE_JOBS = N_("You have nothing running.")
 CANCELLING = N_("Cancelling…")
-CLOSED = N_("Closed")
-UNKNOWN_COMMAND = N_("Unknown command. Try /help.")
 SEARCH_EMPTY = N_("🔍 Nothing found. Try different words, or paste a link.")
 SEARCH_FAILED = N_("😕 Search isn't working right now. Please try again, or paste a link.")
 CUT_USAGE = N_(
@@ -99,7 +96,6 @@ CUT_ASK = N_(
 )
 CUT_BAD_RANGE = N_("⚠️ I couldn't read that. Send the range like <code>1:30-2:45</code> "
                    "(the end after the start, 3 hours at most).")
-NO_URLS = N_("Send me a link, or type what you're looking for.")
 
 
 def error_text(code: str) -> str:
@@ -363,8 +359,6 @@ def follow_limit(limit: int) -> str:
     return _f("You can follow up to {limit} channels. Unfollow one in /following first.", limit=limit)
 
 
-def follow_failed() -> str:
-    return _("😕 I couldn't read that channel or playlist right now. Please try again later.")
 
 
 def follow_disabled() -> str:
@@ -379,8 +373,6 @@ def unfollowed() -> str:
     return _("Unfollowed.")
 
 
-def sub_new_upload(feed_title: str) -> str:
-    return _f("🔔 New from <b>{title}</b>", title=esc(trim(feed_title, 120)))
 
 
 # --------------------------------------------------------------------------- settings

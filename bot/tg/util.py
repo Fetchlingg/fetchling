@@ -234,15 +234,6 @@ async def with_flood_retry(call: Callable[[], Awaitable[T]], *, retries: int = 1
     raise RuntimeError("unreachable")  # pragma: no cover
 
 
-async def safe_call(call: Callable[[], Awaitable[T]], default: T | None = None) -> T | None:
-    """Run a Telegram call, swallowing 'harmless' failures (not modified, blocked user, bad id)."""
-    try:
-        return await with_flood_retry(call)
-    except (tg_errors.MessageNotModified, tg_errors.MessageIdInvalid, *BLOCKED_ERRORS):
-        return default
-    except tg_errors.RPCError:
-        log.debug("telegram call failed", exc_info=True)
-        return default
 
 
 # --------------------------------------------------------------------------- chat action ("sending a video…")
