@@ -106,6 +106,8 @@ class TgApp:
         ctx = self.ctx
         if ctx.cfg.subs_enabled:
             ctx.spawn(ctx.subs.loop(), "subscriptions")
+        if getattr(ctx.cfg, "quiet_hours", None):
+            ctx.spawn(self.flow.scheduled.loop(), "scheduled-downloads")
         ctx.spawn(ctx.health.loop(), "health")
         ctx.spawn(ctx.health.restart_watch(), "restart-watch")
         ctx.spawn(self.resume_then_live(), "resume-live-waits")

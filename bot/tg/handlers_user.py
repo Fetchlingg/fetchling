@@ -204,7 +204,24 @@ def register_user_handlers(app: Client, ctx: Ctx, flow: DownloadFlow) -> None:
                 rows.append([kb.Btn(label[:60], callback_data=f"c:{j.id}")])
             if len(jobs) > 1:
                 rows.append([kb.Btn(_("✖ Cancel all"), callback_data="ca")])
+        if getattr(user.settings, "advanced", False) and getattr(ctx.cfg, "quiet_hours", None):
+            from urllib.parse import urlsplit
+
+            queued = await ctx.db.scheduled_list(user.id)
+            if queued:
+                text += "\n\n" + _f("🌙 <b>Queued for quiet hours: {n}</b>", n=len(queued))
+                for item in queued:
+                    site = (urlsplit(item["url"]).hostname or "").removeprefix("www.")
+                    rows.append([kb.Btn(_f("✖ Cancel {site}", site=site[:48]), callback_data=f"tc:{item['id']}")])
         await ctx.send(m.chat.id, text, kb.Markup(rows) if rows else None)
+
+    @app.on_callback_query(filters.regex(r"^tc:\d{1,19}$"))
+    async def cancel_scheduled(client: Client, q: CallbackQuery) -> None:
+        user = await ctx.gate(q.from_user, q)
+        if user is None or access_lost(ctx, user):
+            return
+        removed = await ctx.db.scheduled_remove(user.id, int(q.data[3:]))
+        await q.answer(_f("✖ Cancelled {n}.", n=int(removed)))
 
     @app.on_callback_query(filters.regex(r"^ca$"))
     async def cancel_all_cb(client: Client, q: CallbackQuery) -> None:

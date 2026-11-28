@@ -119,6 +119,7 @@ class UsersMixin:
             if int(row["access_until"] or 0) <= now:
                 # access was off: uploads queued meanwhile never arrive (same transaction as the grant)
                 await _run(conn, "DELETE FROM feed_deliveries WHERE user_id = ?", (user_id,))
+                await _run(conn, "DELETE FROM scheduled_downloads WHERE user_id = ?", (user_id,))
             base = max(now, int(row["access_until"] or 0))
             new_until = min(base + int(days) * _DAY, now + 36500 * _DAY)
             await _run(conn, "UPDATE users SET access_until = ? WHERE id = ?", (new_until, user_id))
@@ -132,6 +133,8 @@ class UsersMixin:
         async def fn(conn: aiosqlite.Connection) -> None:
             await _ensure_user(conn, user_id)
             await _run(conn, "UPDATE users SET access_until = ? WHERE id = ?", (int(ts), user_id))
+            if int(ts) <= _now():
+                await _run(conn, "DELETE FROM scheduled_downloads WHERE user_id = ?", (user_id,))
 
         await self._tx(fn)
         await self._export_subs()

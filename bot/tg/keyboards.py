@@ -204,6 +204,7 @@ def quality_kb(
     transcript: bool = False,
     audio_langs: list[dict] | None = None,
     alang: str = "",
+    tonight: bool = False,
 ) -> Markup:
     audio_cached = audio_cached or {}
     rows = _rows([Btn(quality_label(o), callback_data=f"v:{sid}:{o.height}") for o in options], 2)
@@ -223,11 +224,21 @@ def quality_kb(
             ]
         )
     feature_rows(rows, sid, chapters, transcript)
+    if tonight:
+        rows.append([Btn(_("🌙 Tonight"), callback_data=f"tn:{sid}")])
     rows.append([Btn(_("« Back"), callback_data=f"b:{sid}")] if back else close_row())
     return Markup(rows)
 
 
 # --------------------------------------------------------------------------- playlists
+
+
+def tonight_kb(sid: str, options: Iterable[QualityOption], *, mkv: bool) -> Markup:
+    rows = _rows([Btn(quality_label(o), callback_data=f"tn:{sid}:v:{o.height}") for o in options], 2)
+    rows.append([Btn(f"🎵 {fmt.upper()}", callback_data=f"tn:{sid}:a:{fmt}") for fmt in ("m4a", "mp3")])
+    if mkv:
+        rows.append([Btn(_("🎞 All tracks (MKV)"), callback_data=f"tn:{sid}:mk")])
+    return Markup(rows + [close_row()])
 
 
 def playlist_kb(sid: str, count: int, limit: int, *, audio_only: bool = False, can_follow: bool = True) -> Markup:

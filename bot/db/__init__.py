@@ -24,6 +24,8 @@ from .common import _run as _run
 from .feeds import FeedsMixin
 from .history import HistoryMixin
 from .queues import QueuesMixin
+from .scheduled import SCHEMA as SCHEDULED_SCHEMA
+from .scheduled import ScheduledMixin
 from .stats import StatsMixin
 from .users import UsersMixin
 
@@ -122,7 +124,7 @@ CREATE INDEX IF NOT EXISTS idx_downloads_created ON downloads(created_at);
 _USER_MIGRATIONS: tuple[tuple[str, str], ...] = (("access_until", "INTEGER NOT NULL DEFAULT 0"),)
 
 
-class Database(UsersMixin, CacheMixin, QueuesMixin, FeedsMixin, HistoryMixin, StatsMixin):
+class Database(UsersMixin, CacheMixin, QueuesMixin, FeedsMixin, HistoryMixin, StatsMixin, ScheduledMixin):
     def __init__(self) -> None:
         self._conn: aiosqlite.Connection | None = None
         self._lock = asyncio.Lock()
@@ -147,7 +149,7 @@ class Database(UsersMixin, CacheMixin, QueuesMixin, FeedsMixin, HistoryMixin, St
         from ..translate_guard import SCHEMA as TRANSLATE_SCHEMA
         from ..ui_state import SCHEMA as UI_SCHEMA
 
-        await conn.executescript(SCHEMA + STT_SCHEMA + UI_SCHEMA + TRANSLATE_SCHEMA)
+        await conn.executescript(SCHEMA + STT_SCHEMA + UI_SCHEMA + TRANSLATE_SCHEMA + SCHEDULED_SCHEMA)
         await self._migrate(conn)
         await conn.commit()
         self._conn = conn

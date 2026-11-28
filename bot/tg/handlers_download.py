@@ -31,6 +31,7 @@ from .pipeline import (
     is_audio_only,
     spotify_meta,
 )
+from .scheduled import ScheduledDownloads, ScheduledPick
 from .site_defaults import SITE_CHOICES, SITE_LIMIT, site_key
 from .util import (
     BLOCKED_ERRORS,
@@ -49,7 +50,7 @@ log = logging.getLogger(__name__)
 STANDARD_HEIGHTS = (2160, 1440, 1080, 720, 480, 360, 240, 144)
 CARD_SESSION = "card"
 CHOICE_CALLBACK_RE = (
-    r"^(v|m|a|q|b|k|ly|id|sd|r|rf|pl|ps|pt|pa|pg|pf|pk|s|ch|ct|cd|cs|tr|tl|ts|tx|lw|mo|ds|ln|fl|fi|al|sa|mk):"
+    r"^(v|m|a|q|b|k|ly|id|sd|r|rf|pl|ps|pt|pa|pg|pf|pk|s|ch|ct|cd|cs|tr|tl|ts|tx|lw|mo|ds|tn|ln|fl|fi|al|sa|mk):"
 )
 
 
@@ -88,6 +89,7 @@ DELIVERED_ACTIONS = frozenset(
         "tx",
         "mo",
         "ds",
+        "tn",
         "ln",
         "fl",
         "fi",
@@ -165,6 +167,7 @@ class DownloadFlow:
 
         self.nav = Navigation(self)
         self.translations = Translations(self)
+        self.scheduled = ScheduledDownloads(self.pipe, ctx)
 
     # ---- URL processing ------------------------------------------------------------------
     async def process_url(
@@ -386,7 +389,12 @@ class DownloadFlow:
             options, audio_cached = await self.quality_options(user, info)
             sid = ctx.sessions.put(Session(user.id, url, info, extra=CARD_SESSION))
             markup = kb.quality_kb(
-                sid, options, audio_cached=audio_cached, **pipe.features_for(info), **self.grid_extras(info, "")
+                sid,
+                options,
+                audio_cached=audio_cached,
+                tonight=self.scheduled.available(user, info),
+                **pipe.features_for(info),
+                **self.grid_extras(info, ""),
             )
             await self._send_card(chat_id, info, markup, reply_to)
             await ctx.delete(chat_id, status_id)
@@ -594,12 +602,58 @@ class DownloadFlow:
         reply_to = None if is_card else msg.id
         if is_card:
             await ctx.delete(chat_id, msg.id)
+        choice = self.card_choice(user, sess, kind=kind, height=height, audio_fmt=audio_fmt, mkv=mkv)
+        await self.pipe.request(Req(user, chat_id, sess.url, choice, reply_to, sess.info))
+
+    def card_choice(self, user, sess, *, kind, height=None, audio_fmt=None, mkv=False):
         choice = self.pipe.make_choice(user, kind=kind, height=height, audio_fmt=audio_fmt)
         if sess.alang:  # the audio track chosen in the quality grid
             choice = dataclasses.replace(choice, alang=sess.alang)
         if mkv and choice.kind == "video":
             choice = dataclasses.replace(choice, mkv=True, alang="", as_document=True)  # MKV plays as a file
-        await self.pipe.request(Req(user, chat_id, sess.url, choice, reply_to, sess.info))
+        return choice
+
+    async def tonight_callback(self, q, user, sid, sess, msg, args):
+        if not self.scheduled.available(user, sess.info) or access_lost(self.ctx, user):
+            await q.answer(_(texts.SESSION_EXPIRED), show_alert=True)
+            return
+        if not args:
+            await q.answer()
+            options, _audio_cached = await self.quality_options(user, sess.info)
+            if access_lost(self.ctx, user):
+                return
+            pick = ScheduledPick(msg.chat.id, None if sess.extra == CARD_SESSION else msg.id)
+            pick_sid = self.ctx.sessions.put(dataclasses.replace(sess, extra=pick))
+            start, end = self.scheduled.hours
+            await self.ctx.send(
+                msg.chat.id,
+                _f(
+                    "🌙 Choose what to download between {start} and {end} (server time).",
+                    start=f"{start:02}:00",
+                    end=f"{end:02}:00",
+                ),
+                kb.tonight_kb(pick_sid, options, mkv=bool(self.grid_extras(sess.info, sess.alang)["audio_langs"])),
+                msg.id,
+            )
+            return
+        pick = sess.extra
+        if not isinstance(pick, ScheduledPick) or msg.chat.id != pick.chat_id:
+            await q.answer(_(texts.SESSION_EXPIRED), show_alert=True)
+            return
+        if len(args) == 2 and args[0] == "v" and args[1].isdigit():
+            choice = self.card_choice(user, sess, kind="video", height=int(args[1]))
+        elif len(args) == 2 and args[0] == "a" and args[1] in kb.AUDIO_FORMATS:
+            choice = self.card_choice(user, sess, kind="audio", audio_fmt=args[1])
+        elif args == ["mk"]:
+            choice = self.card_choice(user, sess, kind="video", height=0, mkv=True)
+        else:
+            await q.answer()
+            return
+        if await self.scheduled.enqueue(Req(user, pick.chat_id, sess.url, choice, pick.reply_to)):
+            await q.answer(_("🌙 Queued for quiet hours. See /status to cancel."), show_alert=True)
+            await self.ctx.delete(msg.chat.id, msg.id)
+        else:
+            await q.answer(_("Your quiet-hours queue is full."), show_alert=True)
 
     @staticmethod
     def grid_extras(info: Any, alang: str) -> dict:
@@ -767,6 +821,7 @@ class DownloadFlow:
             options,
             audio_cached=audio_cached,
             back=True,
+            tonight=self.scheduled.available(user, sess.info),
             **self.pipe.features_for(sess.info),
             **self.grid_extras(sess.info, sess.alang),
         )
@@ -786,6 +841,7 @@ class DownloadFlow:
                     options,
                     audio_cached=audio_cached,
                     back=False,
+                    tonight=self.scheduled.available(user, sess.info),
                     **self.pipe.features_for(sess.info),
                     **self.grid_extras(sess.info, sess.alang),
                 ),
@@ -915,6 +971,8 @@ def register_download_handlers(app: Client, ctx: Ctx, flow: DownloadFlow | None 
                         site=await flow.default_site(user, sess),
                     ),
                 )
+            elif action == "tn":
+                await flow.tonight_callback(q, user, sid, sess, msg, parts[2:])
             elif action == "ds":
                 site = await flow.default_site(user, sess)
                 if not site:

@@ -26,7 +26,7 @@ from . import texts
 from .ctx import UNLIMITED_HEIGHT, Ctx, UserCtx
 from .ctx import access_lost as access_lost
 from .i18n import _, _f
-from .jobs import Job, ProgressReporter
+from .jobs import PRIORITY_NONE, Job, ProgressReporter
 from .pipeline_types import EXTRACT_TIMEOUT as EXTRACT_TIMEOUT
 from .pipeline_types import Req as Req
 from .pipeline_types import Run
@@ -304,6 +304,12 @@ class Pipeline(PlaylistMixin):
         await self.quota.consume(user)
 
     async def _quota_error(self, req: Req) -> None:
+        if req.quiet_deadline:
+            from .scheduled import next_quota_day
+
+            req.defer_until = next_quota_day()
+            req.quota_deferred = True
+            return
         if req.quiet:
             return
         await self.ctx.send_error(
@@ -366,7 +372,9 @@ class Pipeline(PlaylistMixin):
     def _tagged(self, req: Req, caption: str) -> str:
         """#tags the person wrote next to the link go under the caption (and into their history)."""
         tags_for = getattr(self.ctx, "tags_for", None)
-        tags = tags_for(req.user.id, req.url) if tags_for else []
+        tags = getattr(req, "tags", None)
+        if tags is None:
+            tags = tags_for(req.user.id, req.url) if tags_for else []
         if not tags:
             return caption
         from ..tags import format_tags
@@ -379,7 +387,9 @@ class Pipeline(PlaylistMixin):
             return
         try:
             tags_for = getattr(self.ctx, "tags_for", None)
-            tags = tags_for(req.user.id, req.url) if tags_for else []
+            tags = getattr(req, "tags", None)
+            if tags is None:
+                tags = tags_for(req.user.id, req.url) if tags_for else []
             if tags:
                 from ..tags import format_tags
 
@@ -420,7 +430,7 @@ class Pipeline(PlaylistMixin):
         )
         async with self.ctx.track_activity():
             t = time.monotonic()
-            if access_lost(self.ctx, req.user):  # /revoke landed during the cache lookup
+            if access_lost(self.ctx, req.user) or not self._within_quiet_hours(req):
                 return "blocked"
             send_media = [{**m, "cap": self._tagged(req, m["cap"])} if m.get("cap") else m for m in media]
             try:
@@ -479,6 +489,8 @@ class Pipeline(PlaylistMixin):
             if not req.quiet:
                 await ctx.send(req.chat_id, texts.no_access(), None, req.reply_to)
             return False
+        if not self._within_quiet_hours(req):
+            return False
         if req.meta is None and spotify.is_spotify_url(req.url):
             # /cut, extra args, buttons...: yt-dlp would only say "DRM". Match the song on YouTube like a plain link.
             if await self._refuse_if_restarting(req):
@@ -499,6 +511,8 @@ class Pipeline(PlaylistMixin):
             cached = await self._serve_cached_album(req)
             if cached is not None:
                 return cached == "sent"
+        if not self._within_quiet_hours(req):
+            return False
         async with self.user_job(req.user, req.chat_id, req.reply_to, req=req, locked=True) as job:
             if job is None:
                 return False
@@ -561,7 +575,7 @@ class Pipeline(PlaylistMixin):
             except Exception as exc:  # noqa: BLE001
                 code = ctx.error_code(exc, f"request {req.url}")
                 await self._log(req, key, cached=False, ok=False, error=code)
-                if req.quiet:
+                if req.quiet or req.defer_until:
                     log.info("background delivery failed: %s", code)
                     if run is not None:
                         await self._finish_status(run, delete=True)
@@ -584,6 +598,18 @@ class Pipeline(PlaylistMixin):
     @staticmethod
     def _check_cancel(job: Job) -> None:
         if job.cancel.is_set():
+            raise UserFacingError("cancelled")
+
+    @staticmethod
+    def _within_quiet_hours(req: Req) -> bool:
+        if not req.quiet_deadline or time.time() < req.quiet_deadline:
+            return True
+        req.defer_until = int(time.time()) + 1
+        return False
+
+    def _check_start(self, req: Req) -> None:
+        self._check_access(req)
+        if not self._within_quiet_hours(req):
             raise UserFacingError("cancelled")
 
     def _check_access(self, req: Req) -> None:
@@ -699,7 +725,7 @@ class Pipeline(PlaylistMixin):
 
         cleanup_here = True
         try:
-            ticket = ctx.scheduler.slot(plan.priority)
+            ticket = ctx.scheduler.slot(PRIORITY_NONE if req.quiet_deadline else plan.priority)
             run.reporter.ticket = ticket
             if run.buttons:
                 run.reporter.header = texts.title_header(info.title)
@@ -719,7 +745,7 @@ class Pipeline(PlaylistMixin):
                     from ..media_tools import FFMPEG_SLOT
 
                     async with FFMPEG_SLOT if choice.section else nullcontext():
-                        self._check_access(req)
+                        self._check_start(req)
                         self._check_cancel(run.job)
                         return await ctx.downloader.download(
                             url,
@@ -779,7 +805,7 @@ class Pipeline(PlaylistMixin):
         )
         run.mark("select")
         self._check_cancel(run.job)
-        self._check_access(req)  # the grant may have run out during format selection
+        self._check_start(req)
         if u is None or fmt is None:
             log.info("direct: not used for %s (%s)", _site(key), why)
             return None
@@ -925,13 +951,13 @@ class Pipeline(PlaylistMixin):
         try:
             run.state.phase = "downloading"
             run.reporter.start()
-            ticket = ctx.scheduler.slot(plan.priority)
+            ticket = ctx.scheduler.slot(PRIORITY_NONE if req.quiet_deadline else plan.priority)
 
             async def fetch():
                 async with self.job_slot(req.user, run.job, ticket):
                     run.mark("queue")
                     self._check_cancel(run.job)
-                    self._check_access(req)
+                    self._check_start(req)
                     ctx.check_extraction_allowed()
                     return await self.photo_fetcher.fetch(
                         req.url, job_dir, max_bytes=plan.max_bytes, cancel=run.job.cancel

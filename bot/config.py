@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import sys
 from dataclasses import dataclass, field
@@ -64,6 +65,8 @@ class Settings:
     # languages offered on this bot (first = default when the user's Telegram language isn't offered)
     languages: tuple[str, ...] = ("en", "nl")
     wait_sticker_pack: str = "UtyaDuck"  # sticker pack for the "working on it" sticker, "" = off
+
+    quiet_hours: tuple[int, int] | None = (1, 6)  # server local time
 
     # channel / playlist subscriptions (/following)
     subs_enabled: bool = True
@@ -286,6 +289,16 @@ def _ai() -> dict:
     }
 
 
+def _quiet_hours() -> tuple[int, int] | None:
+    value = os.environ.get("QUIET_HOURS", "01-06").strip()
+    if not value:
+        return None
+    match = re.fullmatch(r"([01][0-9]|2[0-3])-([01][0-9]|2[0-3])", value)
+    if match is None or match[1] == match[2]:
+        _exit_with("Invalid setting: QUIET_HOURS. Use two different hours, like 01-06, or leave it empty.")
+    return int(match[1]), int(match[2])
+
+
 def _build(base_dir: Path) -> Settings:
     # BOT_HOME keeps this bot's state (data/downloads/cookies) somewhere else; defaults to the code folder.
     home_dir = Path(_raw("BOT_HOME") or base_dir).resolve()
@@ -333,6 +346,7 @@ def _build(base_dir: Path) -> Settings:
         flood_window=max(1.0, _float("FLOOD_WINDOW", 12)),
         upload_connections=max(0, min(8, _int("UPLOAD_CONNECTIONS", 6))),
         languages=_languages(),
+        quiet_hours=_quiet_hours(),
         subs_enabled=_bool("SUBSCRIPTIONS_ENABLED", True),
         subs_max_per_user=max(0, _int("SUBS_MAX_PER_USER", 10)),
         subs_check_minutes=max(5, _int("SUBS_CHECK_MINUTES", 30)),

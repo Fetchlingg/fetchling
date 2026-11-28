@@ -359,7 +359,7 @@ class Ctx:
 
     async def save_pending(self, req: Any) -> bool:
         """Remember a request that a restart refused or cut off, so the bot starts it again once it is back."""
-        if getattr(req, "quiet", False) or self.db is None:
+        if getattr(req, "quiet", False) or getattr(req, "quiet_deadline", 0) or self.db is None:
             return False
         try:
             await self.db.pending_add(

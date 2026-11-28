@@ -42,6 +42,10 @@ class Req:
     meta: dict | None = None  # delivered-file overrides (Spotify): title, performer, caption
     quiet: bool = False  # background delivery (subscriptions): no error messages, just logs
     remembered: bool = False  # set once the history entry for this delivery was written
+    tags: list[str] | None = None
+    quiet_deadline: float = 0
+    defer_until: int = 0
+    quota_deferred: bool = False
     resaved: bool = False  # a restart refused it and saved it again for after the restart
 
 
