@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/YOUR_GITHUB_NAME/fetchling/security/advisories/new
+    about: Do not open a public issue. Report it privately with "Report a vulnerability".
+  - name: Setup help and questions
+    url: https://github.com/YOUR_GITHUB_NAME/fetchling#readme
+    about: Read the README first. It covers install, cookies, logs and common errors.

@@ -1,0 +1,84 @@
+name: Bug report
+description: Something is broken or a download fails
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please fill in as much as you can.
+        Remove tokens, cookies and personal links before you post.
+
+  - type: input
+    id: version
+    attributes:
+      label: yt-dlp version
+      description: From `/admin` or the startup log. Include the Fetchling commit or release if you know it.
+      placeholder: "2026.11.01"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Linux (Ubuntu / Debian)
+        - Other Linux
+        - macOS
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: Install method
+      options:
+        - Windows (setup.ps1 + run.bat)
+        - Linux (setup.sh, run.sh)
+        - Linux service (install-service.sh)
+        - Something else
+    validations:
+      required: true
+
+  - type: input
+    id: site
+    attributes:
+      label: Site or feature
+      description: Which site or part of the bot were you using?
+      placeholder: youtube.com
+    validations:
+      required: true
+
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. Sent a link to the bot
+        2. Chose 720p
+        3. The bot replied "download failed"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines from /logs
+      description: Include the relevant lines or the /doctor result. Remove tokens, cookies and personal links first.
+      render: text
+      placeholder: |
+        2026-11-28 12:00:00 INFO ...
+        2026-11-28 12:00:02 ERROR ...
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: secrets
+    attributes:
+      label: Secrets
+      options:
+        - label: I removed tokens, cookies and personal links
+          required: true

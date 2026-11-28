@@ -1,4 +1,8 @@
-# Fetchling
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/fletchling-logo-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/brand/fletchling-logo-light.svg">
+  <img src="docs/brand/fletchling-logo-light.svg" alt="Fetchling" width="480">
+</picture>
 
 [![Tests](https://github.com/YOUR_GITHUB_NAME/fetchling/actions/workflows/tests.yml/badge.svg)](https://github.com/YOUR_GITHUB_NAME/fetchling/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -91,8 +95,8 @@ Want Office documents (Word/Excel/PowerPoint → PDF etc.)? Use
 
 ## Using it
 
-Send the bot a link. That's it. Buttons let you choose video quality or audio; ➕ **More** under a file
-has the rest (clip, identify the song, stream link, all formats).
+Send the bot a link. Use the buttons to choose video quality or audio. Open ➕ **More** under a file
+for clips, song recognition, stream links and more formats.
 
 - Several links at once: put them in one message, or send a `.txt` file with one link per line (up to
   `BULK_MAX_LINKS`, default 20).
@@ -100,6 +104,18 @@ has the rest (clip, identify the song, stream link, all formats).
 - Send a `.zip`, `.tar` or `.7z` and tap **📦 Unzip** to get the files inside (up to 50).
 - Want more control? `/settings` → **🧪 Advanced** shows codec (AV1/VP9), preferred audio language and
   subtitle languages. Videos with dubs show a **🗣 Audio** button in the quality picker.
+
+### Advanced download options
+
+- **Per-site defaults**. After a download, open **More** → **Defaults for …** and choose **Always ask**,
+  **Always video** or **Always audio**. Reset the choice in `/settings` → **Site defaults**.
+- **🌙 Tonight**. On the download card for a single video, tap **Tonight** and pick video or audio.
+  The bot starts queued downloads during `QUIET_HOURS` (default `01-06` in the server's local time).
+  Use `/status` to cancel a queued download. Leave `QUIET_HOURS` empty to disable Tonight.
+- **Follow targets**. In `/following`, tap **Choose a chat** for a feed and reply with a group or
+  channel's `@username` or numeric chat ID. You must be an admin there and the bot must be able to
+  send files. If it loses permission, uploads return to your private chat. Set `FOLLOW_TARGETS` to
+  `granted` (default), `owner`, or `off` to control who can choose a chat.
 
 | Command | What it does |
 |---|---|
@@ -123,8 +139,10 @@ has the rest (clip, identify the song, stream link, all formats).
 | `/revoke <user_id>` | Take access away |
 | `/users` | Who has access |
 | `/cookies` | Cookie status. Send a cookie file with the caption `/cookies` to add one. |
-| `/admin` · `/health` | Status, failing sites, disk space |
-| `/update` | Update yt-dlp and restart |
+| `/admin` | Bot status, active jobs, cookies and counts |
+| `/health` | Failing sites, cookies, disk space and AI budgets |
+| `/doctor` | Check local tools, the PO-token helper, cookies, disk and database access, AI and proxy settings |
+| `/update` | Check downloader updates and restart after a successful upgrade |
 | `/backup` | Send a database backup now |
 | `/logs` | Last log lines |
 | `/uncache <url>` | Forget a cached file |
@@ -158,6 +176,8 @@ All settings live in `.env`, and every line is explained in [`.env.example`](.en
   an OpenAI key. Any OpenAI-compatible API works through `AI_BASE_URL`. Offline alternative:
   `WHISPER_MODEL=base` (no key, slower).
 - **Limits**: `DAILY_LIMIT`, `MAX_FILESIZE_MB`, `MAX_JOBS_PER_USER`, budgets for the AI features.
+- **Working sticker**. The default is the UtyaDuck duck. Set `WAIT_STICKER_PACK` to another pack's
+  short name to use its first sticker, or set it to `off` to disable the sticker.
 - **Proxies**: `PROXY`, `YOUTUBE_PROXY`, `FALLBACK_PROXY`.
 - **A different IP for each download**: list several proxies in `PROXY_POOL` and each download takes the
   next one.
@@ -173,9 +193,21 @@ Restart the bot after editing `.env`.
 
 ---
 
+## Good to know
+
+- People you `/grant` download with **your** cookies. A heavy user can get your account rate-limited
+  or banned. Use a spare account for cookies.
+- In groups you allow, everyone in the group can see the links people post and the files the bot sends.
+- `/update` saves the current downloader versions, installs updates and runs an offline check.
+  If the update or check fails, it automatically tries to restore the saved versions.
+- Treat database backups as private. They contain access grants, follows and download history.
+
+---
+
 ## Updating
 
-- From Telegram: send `/update` (updates yt-dlp, gallery-dl and the YouTube PO-token plugin, then restarts).
+- From Telegram, send `/update` to update yt-dlp, gallery-dl and the YouTube PO-token plugin.
+  After a successful upgrade, the bot waits for running downloads before restarting.
 - Windows: run `update.bat`, then restart `run.bat`.
 - Linux: `git pull && .venv/bin/pip install -U -r requirements.txt && sudo systemctl restart fetchling`
 
@@ -184,6 +216,8 @@ YouTube changes often. If downloads break, update first.
 ---
 
 ## Troubleshooting
+
+If the bot replies, the owner can run `/doctor` for a quick setup check.
 
 | Problem | Fix |
 |---|---|
@@ -218,7 +252,8 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
 ```
 
 The code lives in `bot/` (Telegram handlers in `bot/tg/`). Translations: `bot/locales/`
-(`python tools/i18n_extract.py --check`). AI agents: see [`AGENTS.md`](AGENTS.md).
+(`python tools/i18n_extract.py --check`). See [`CONTRIBUTING.md`](CONTRIBUTING.md) for pull requests
+and [`SECURITY.md`](SECURITY.md) for private security reports.
 
 ## Star history
 

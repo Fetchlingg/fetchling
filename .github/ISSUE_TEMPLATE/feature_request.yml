@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest an idea or a change
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. Please explain the problem you want to solve.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve?
+      description: What are you trying to do, and what gets in the way today?
+      placeholder: |
+        I follow several channels and want to ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How do you think it should work? A command, a button, a setting?
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you tried
+      description: Anything that works today, even if it is clumsy.
+    validations:
+      required: false
