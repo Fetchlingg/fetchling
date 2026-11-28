@@ -8,12 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-from contextlib import asynccontextmanager, nullcontext
-from functools import wraps
 import logging
-import random
 import time
-from dataclasses import dataclass, field
+from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -21,20 +18,30 @@ from pyrogram import enums
 from pyrogram import errors as tg_errors
 from pyrogram.types import InputMediaPhoto, InputMediaVideo, ReplyParameters
 
-from .. import photos, spotify, youtubemusic, provider_stats
+from .. import photos, provider_stats, spotify
 from ..downloader import Choice, MediaInfo, ProgressState
 from ..errors import UserFacingError, is_age_gated
 from . import keyboards as kb
 from . import texts
-from .ctx import access_lost, UNLIMITED_HEIGHT, Ctx, UserCtx
+from .ctx import UNLIMITED_HEIGHT, Ctx, UserCtx
+from .ctx import access_lost as access_lost
 from .i18n import _, _f
-from .jobs import Job, ProgressReporter, Ticket
+from .jobs import Job, ProgressReporter
+from .pipeline_types import EXTRACT_TIMEOUT as EXTRACT_TIMEOUT
+from .pipeline_types import Req as Req
+from .pipeline_types import Run
+from .pipeline_types import Session as Session
+from .pipeline_types import spotify_meta as spotify_meta
+from .playlists import SPOTIFY_EXTRACTOR, PlaylistMixin
+from .playlists import PlaylistPick as PlaylistPick
+from .playlists import RetryFailed as RetryFailed
+from .playlists import is_audio_only as is_audio_only
+from .quota import DailyQuota, quota_serialized
 from .uploader import media_of, send_result
 from .util import BLOCKED_ERRORS, chat_action, with_flood_retry
 
 log = logging.getLogger(__name__)
 
-EXTRACT_TIMEOUT = 150.0
 DOWNLOAD_TIMEOUT = 2 * 3600.0
 DIRECT_LIMIT = 20 * 1024 * 1024       # Telegram fetches links to non-photo files up to 20 MB
 DIRECT_TIMEOUT = 25.0                 # normally a few seconds; past this, upload it ourselves
@@ -63,36 +70,6 @@ def _site(key: str | None) -> str:
     return (key or "").split(":", 1)[0] or "?"
 
 
-@dataclass
-class Session:
-    """What a short callback id points to."""
-    user_id: int
-    url: str
-    info: MediaInfo | None = None
-    results: list[dict] | None = None          # search results
-    extra: Any = None
-    current: int | None = None                 # video height token of the delivered file (0 = best), else None
-    music: dict | None = None                  # song identity only; never lyrics text
-    kind: str = "video"                        # what the delivered file is: "video" | "audio" (for the Clip button)
-    transcript: dict | None = None             # cleaned cues, bounded by the caption fetch size/session TTL
-    alang: str = ""                            # audio track picked in the quality grid ("" = original)
-
-
-@dataclass
-class Req:
-    user: UserCtx
-    chat_id: int
-    url: str                                   # normalized
-    choice: Choice
-    reply_to: int | None = None
-    info: MediaInfo | None = None
-    extra_opts: dict | None = None
-    meta: dict | None = None                   # delivered-file overrides (Spotify): title, performer, caption
-    quiet: bool = False                        # background delivery (subscriptions): no error messages, just logs
-    remembered: bool = False                   # set once the history entry for this delivery was written
-    resaved: bool = False                      # a restart refused it and saved it again for after the restart
-
-
 def _sub_langs_token(value: str) -> str:
     """Settings value -> Choice.slangs ("orig" becomes yt-dlp's original-language marker later)."""
     return value if value else ""
@@ -102,10 +79,6 @@ def _msg_id(message: Any) -> int:
     return int(getattr(message, "id", 0) or 0)
 
 
-SPOTIFY_EXTRACTOR = "Spotify"
-SPOTIFY_PREFETCH = 3            # YouTube searches resolved ahead of the playlist item being downloaded
-
-
 def action_for(choice: Choice) -> Any:
     """The chat action shown under the bot's name while a job runs ("sending a video…")."""
     if choice.as_document:
@@ -113,49 +86,10 @@ def action_for(choice: Choice) -> Any:
     return enums.ChatAction.UPLOAD_AUDIO if choice.kind == "audio" else enums.ChatAction.UPLOAD_VIDEO
 
 
-def spotify_meta(track: spotify.Track) -> dict:
-    return {"title": track.title, "performer": track.performer or None, "caption": track.label,
-            "album": track.album, "duration": track.duration_ms / 1000 or None}
-
-
-@dataclass
-class Run:
-    """Per-job runtime state shared by the helper coroutines."""
-    req: Req
-    job: Job
-    state: ProgressState
-    reporter: ProgressReporter
-    status_id: int | None
-    buttons: bool = True
-    waiting_shown: bool = False
-    delivered: list[int] = field(default_factory=list)   # message ids the user received (for history)
-    t0: float = field(default_factory=time.monotonic)    # per-step timing (logged as "timing ...")
-    last: float = 0.0
-    steps: dict = field(default_factory=dict)
-    via: str = "upload"                                   # upload | direct (Telegram fetched the link itself)
-
-    def restart_clock(self) -> None:
-        self.t0 = self.last = time.monotonic()
-        self.steps = {}
-        self.via = "upload"
-
-    def mark(self, step: str) -> None:
-        now = time.monotonic()
-        self.steps[step] = self.steps.get(step, 0.0) + now - (self.last or self.t0)
-        self.last = now
-
-
-def quota_serialized(fn):
-    @wraps(fn)
-    async def wrapped(self, req, *args, **kwargs):
-        async with self.quota_guard(req.user):
-            return await fn(self, req, *args, **kwargs)
-    return wrapped
-
-
-class Pipeline:
+class Pipeline(PlaylistMixin):
     def __init__(self, ctx: Ctx) -> None:
         self.ctx = ctx
+        self.quota = DailyQuota(ctx)
         self._direct_skip: dict[str, float] = {}   # extractor -> monotonic time until which direct send is off
         self._direct_fails: dict[str, list[float]] = {}
 
@@ -234,23 +168,8 @@ class Pipeline:
                                       reply_to=req.reply_to)
         return True
 
-    @asynccontextmanager
-    async def quota_guard(self, user):
-        # Serialize only finite-quota users, including cache hits and background jobs.
-        # Keep the check, delivery and usage commit together; unlimited users retain concurrency.
-        if user.plan.daily_limit <= 0:
-            yield
-            return
-        locks = self.__dict__.setdefault("_quota_locks", {})
-        state = locks.setdefault(user.id, [asyncio.Lock(), 0])
-        state[1] += 1
-        try:
-            async with state[0]:
-                yield
-        finally:
-            state[1] -= 1
-            if state[1] == 0:
-                locks.pop(user.id, None)
+    def quota_guard(self, user: UserCtx):
+        return self.quota.guard(user)
 
     @asynccontextmanager
     async def user_job(self, user, chat_id, reply_to=None, *, check=None, req=None,
@@ -304,17 +223,10 @@ class Pipeline:
 
     # ------------------------------------------------------------------ quota
     async def quota_blocked(self, user: UserCtx, cached: bool) -> bool:
-        plan = user.plan
-        if plan.daily_limit <= 0:
-            return False
-        return await self.ctx.db.get_usage_today(user.id) >= plan.daily_limit
+        return await self.quota.blocked(user)
 
     async def consume(self, user: UserCtx, cached: bool) -> None:
-        plan = user.plan
-        if plan.daily_limit <= 0:
-            await self.ctx.db.try_consume_quota(user.id, 0)
-        else:
-            await self.ctx.db.try_consume_quota(user.id, plan.daily_limit)
+        await self.quota.consume(user)
 
     async def _quota_error(self, req: Req) -> None:
         if req.quiet:
@@ -1045,242 +957,3 @@ class Pipeline:
         return MediaInfo(url=url, webpage_url=url, extractor=SPOTIFY_EXTRACTOR, id=f"{coll.kind}-{coll.id}",
                          title=coll.title, uploader=None, duration=None, thumbnail=coll.cover, is_live=False,
                          is_playlist=True, entries=entries, heights=[], has_video=False, size_estimates={}, raw={})
-
-    # ------------------------------------------------------------------ playlists
-    def playlist_limit(self) -> int:
-        return self.ctx.cfg.playlist_max_items
-
-    async def show_playlist_card(self, req: Req, info: MediaInfo) -> None:
-        """"Playlist detected" card: all as video / all as audio / pick tracks (+ follow for new uploads)."""
-        plan = req.user.plan
-        if not plan.playlists:
-            await self.ctx.send(req.chat_id, texts.no_access(), None, req.reply_to)
-            return
-        limit = self.playlist_limit()
-        count = len(info.entries)
-        sid = self.ctx.sessions.put(Session(req.user.id, req.url, info, extra=PlaylistPick()))
-        note = _f("Up to {limit} items per playlist.", limit=limit) if count > limit > 0 else ""
-        audio_only = is_audio_only(info)
-        await self.ctx.send(req.chat_id, texts.playlist_card(info.title, count, note, audio_only),
-                            kb.playlist_kb(sid, count, limit, audio_only=audio_only,
-                                           can_follow=self.ctx.cfg.subs_enabled), req.reply_to)
-
-    @quota_serialized
-    async def run_playlist(self, req: Req, info: MediaInfo, indices: list[int] | None = None) -> None:
-        """Process playlist entries sequentially under ONE job and status message.
-
-        `indices` = the tracks the user picked (0-based), None = the whole playlist (up to the limit).
-        Video playlists are paced (a short pause between fresh downloads, polite request spacing inside yt-dlp,
-        and an increasing back-off when the site starts rate-limiting) so long runs don't get the server blocked.
-        Audio runs go at full speed."""
-        ctx = self.ctx
-        if access_lost(ctx, req.user):
-            await ctx.send(req.chat_id, texts.no_access(), None, req.reply_to)
-            return
-        if not req.user.plan.playlists:
-            await ctx.send(req.chat_id, texts.no_access(), None, req.reply_to)
-            return
-        limit = self.playlist_limit()
-        entries = list(info.entries)
-        if indices is not None:
-            items = [entries[i] for i in sorted(set(indices)) if 0 <= i < len(entries)]
-        else:
-            items = entries
-        if limit > 0:
-            items = items[:limit]
-        positions = {id(e): i for i, e in enumerate(entries)}
-        failed_at: list[int] = []
-        failed_titles: list[str] = []
-        if not items:
-            await ctx.send(req.chat_id, _("Nothing selected."), None, req.reply_to)
-            return
-        async with self.user_job(req.user, req.chat_id, req.reply_to, req=req, quota=False, locked=True) as job:
-            if job is None:
-                return
-            paced = req.choice.kind == "video"
-            if paced:  # space out yt-dlp's own requests a little (does not change the cache key)
-                req = dataclasses.replace(req, extra_opts={**(req.extra_opts or {}), **PACED_YTDLP_OPTS})
-            run: Run | None = None
-            sent = failed = 0
-            quota_hit = rate_stop = interrupted = False
-            prefetch: dict[int, asyncio.Task] = {}
-            try:
-                first_title = (items[0].get("title") or info.title) if items else info.title
-                run = await self._open_run(req, job, buttons=False, text=texts.playlist_header(1, len(items), first_title))
-                run.reporter.start()
-                for idx, entry in enumerate(items, 1):
-                    if job.cancel.is_set() or ctx.draining:   # a restart is pending: stop after the current item
-                        interrupted = ctx.draining
-                        break
-                    if access_lost(ctx, req.user):   # /revoke or the grant ran out mid-playlist
-                        break
-                    if await self.quota_blocked(req.user, cached=False):
-                        quota_hit = True
-                        break
-                    run.reporter.header = texts.playlist_header(idx, len(items), entry.get("title") or info.title)
-                    for j in range(idx - 1, min(len(items), idx - 1 + SPOTIFY_PREFETCH)):
-                        if j not in prefetch and items[j].get("spotify") is not None:
-                            t = prefetch[j] = asyncio.create_task(self.spotify_match(items[j]["spotify"]))
-                            t.add_done_callback(lambda t: t.cancelled() or t.exception())  # never "unretrieved"
-                    match = prefetch.pop(idx - 1, None)
-                    strikes = 0
-                    while True:
-                        run.state = ProgressState()
-                        run.reporter.state = run.state
-                        outcome, fresh = await self._playlist_item(run, entry, match)
-                        match = None
-                        if outcome != "rate_limited":
-                            break
-                        strikes += 1
-                        if strikes > len(BACKOFF_STEPS) or not paced:
-                            outcome = "failed"
-                            rate_stop = paced
-                            break
-                        # the site is pushing back: wait longer each time, then retry the same item
-                        if not await self._pause(run, BACKOFF_STEPS[strikes - 1], "backoff"):
-                            outcome = "cancelled"
-                            break
-                    if outcome == "cancelled":
-                        interrupted = ctx.draining
-                        break
-                    if outcome == "failed":
-                        failed += 1
-                        if id(entry) in positions:
-                            failed_at.append(positions[id(entry)])
-                        failed_titles.append(entry.get("title") or "")
-                    else:
-                        sent += 1
-                    if rate_stop:
-                        break
-                    if paced and fresh and idx < len(items):
-                        delay = ctx.cfg.playlist_video_delay
-                        if delay > 0 and not await self._pause(run, delay + random.uniform(0, delay / 2), "pausing"):
-                            interrupted = ctx.draining
-                            break
-                await self._finish_status(run, delete=True)
-                if interrupted or not job.cancel.is_set() or sent or failed:
-                    summary = texts.playlist_summary(sent, failed, quota_hit, info.title, rate_stop,
-                                                     interrupted=interrupted, failed_titles=failed_titles)
-                    again = None
-                    if failed_at and not (interrupted or rate_stop or quota_hit):
-                        sid = ctx.sessions.put(Session(req.user.id, req.url, info, extra=RetryFailed(req.choice, failed_at)))
-                        again = kb.retry_failed_kb(sid, len(failed_at))
-                    await ctx.send(req.chat_id, summary, again, req.reply_to)
-            except asyncio.CancelledError:
-                job.cancel.set()
-                raise
-            except BLOCKED_ERRORS:
-                log.info("a user is unreachable during a playlist")
-            except Exception as exc:  # noqa: BLE001
-                code = ctx.error_code(exc, f"playlist {req.url}")
-                if run is not None:
-                    await self._fail_status(run, code)
-                else:
-                    await ctx.send_error(req.chat_id, code, reply_to=req.reply_to)
-            finally:
-                for t in prefetch.values():
-                    t.cancel()
-                if run is not None:
-                    await run.reporter.stop()
-
-    async def _pause(self, run: Run, seconds: float, phase: str) -> bool:
-        """Show `phase` while waiting, stopping on cancellation or drain."""
-        run.state = ProgressState(phase=phase)
-        run.reporter.state = run.state
-        end = asyncio.get_running_loop().time() + seconds
-        while (left := end - asyncio.get_running_loop().time()) > 0:
-            if run.job.cancel.is_set() or self.ctx.draining:
-                return False
-            await asyncio.sleep(min(0.5, left))
-        return not (run.job.cancel.is_set() or self.ctx.draining)
-
-    async def _playlist_item(self, run: Run, entry: dict, match: "asyncio.Task | None" = None) -> tuple[str, bool]:
-        """-> (outcome, fresh). outcome: 'sent' | 'failed' | 'cancelled' | 'rate_limited'; fresh = a real download
-        happened (not a cache hit). Never raises except for unreachable users."""
-        ctx, req = self.ctx, run.req
-        url = entry.get("url") or entry.get("webpage_url") or ""
-        choice, meta = req.choice, None
-        track = entry.get("spotify")
-        if track is not None:
-            try:
-                url = (await match) if match is not None else (await self.spotify_match(track))
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:  # noqa: BLE001
-                if isinstance(exc, UserFacingError) and exc.code == "restarting":
-                    return "cancelled", False
-                log.info("spotify match failed: %s", type(exc).__name__)
-                url = None
-            if not url:
-                await self._log(Req(req.user, req.chat_id, track.url or track.label, req.choice), "", cached=False,
-                                ok=False, error="no_match")
-                return "failed", False
-            choice = self.spotify_choice(req.user, track) if req.choice.kind == "audio" else req.choice
-            meta = spotify_meta(track)
-        if not url:
-            return "failed", False
-        sub = Req(req.user, req.chat_id, url, choice, req.reply_to, None, req.extra_opts, meta)
-        key = ""
-        run.restart_clock()
-        try:
-            base = await self.resolve_base(url)
-            if base:
-                key, choice = self.key_for(base, choice)
-                cached = await self._serve_cached(sub, key, buttons=False)
-                if cached is not None:
-                    return ("sent" if cached == "sent" else "failed"), False
-            info = await ctx.run_extraction(lambda: ctx.downloader.extract(url, flat_playlist=False), EXTRACT_TIMEOUT)
-            run.mark("extract")
-            self._check_cancel(run.job)
-            if info.is_live or info.is_playlist:
-                raise UserFacingError("live" if info.is_live else "unsupported")
-            if base is None:
-                await ctx.db.alias_put(url, info.base_key)
-            key, choice = self.key_for(info.base_key, choice)
-            if base is None:
-                cached = await self._serve_cached(sub, key, buttons=False)
-                if cached is not None:
-                    return ("sent" if cached == "sent" else "failed"), False
-            item_run = dataclasses.replace(run, req=sub, delivered=[])
-            how = await self._obtain_and_deliver(item_run, url, info, key, choice)
-            self._log_timing(item_run, key, how)
-            await self.consume(req.user, cached=(how == "shared"))
-            await self._log(sub, key, cached=(how == "shared"), ok=True)
-            await self.remember(sub, key, item_run.delivered, (meta or {}).get("caption") or info.title, choice.kind)
-            return "sent", how == "sent"
-        except BLOCKED_ERRORS:
-            raise
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001
-            code = ctx.error_code(exc, f"playlist item {url}")
-            await self._log(sub, key, cached=False, ok=False, error=code)
-            if code in ("cancelled", "restarting"):
-                return "cancelled", False
-            if code in RATE_LIMIT_CODES:
-                return "rate_limited", True
-            return "failed", True
-
-
-@dataclass
-class RetryFailed:
-    """The tracks a playlist run skipped, kept behind the "Retry" button of its summary."""
-    choice: Choice
-    indices: list[int]
-
-
-@dataclass
-class PlaylistPick:
-    """Track-picker state of one playlist card."""
-    selected: set[int] = field(default_factory=set)
-    page: int = 0
-
-
-def is_audio_only(info: MediaInfo) -> bool:
-    """Spotify (and similar music-only sources) can only be delivered as audio."""
-    return info.extractor == SPOTIFY_EXTRACTOR or youtubemusic.is_music_url(info.url)
-
-
-RATE_LIMIT_CODES = frozenset({"bot_check", "rate_limited"})
-BACKOFF_STEPS = (45.0, 120.0, 300.0)       # seconds to wait after the 1st / 2nd / 3rd "slow down" from a site
-PACED_YTDLP_OPTS = {"sleep_interval_requests": 0.75}
