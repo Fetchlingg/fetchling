@@ -21,7 +21,7 @@ bgutil-ytdlp-pot-provider
 gallery-dl
 
 # Optional music song search (MIT); lazy import, yt-dlp search remains the fallback.
-ytmusicapi>=1.12.3,<2
+ytmusicapi>=1.12.4,<2
 
 # Optional song recognition (MIT).
 shazamio==0.9.0
