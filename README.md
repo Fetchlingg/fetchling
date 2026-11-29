@@ -31,12 +31,7 @@ else may use it.
 - 🔒 **Private by default**: `/grant` and `/revoke` access, no payments, no admin feed; logs keep only the site name, never full links
 - 💾 Optional database backups sent to you (`BACKUP_HOURS`)
 
-## Screenshots
-
-<!-- Add your own: put images in docs/ and link them here, e.g. ![Quality picker](docs/quality.png) -->
-| Send a link | Pick quality or a dub | Settings (simple / advanced) |
-|---|---|---|
-| *screenshot* | *screenshot* | *screenshot* |
+<!-- Screenshots go here later: put the images in docs/ and add a "## Screenshots" section. -->
 
 > Only download content you have the right to download. Respect each site's terms and copyright law.
 > You run this bot yourself, so you are responsible for how it is used.
@@ -195,8 +190,9 @@ Restart the bot after editing `.env`.
 - People you `/grant` download with **your** cookies. A heavy user can get your account rate-limited
   or banned. Use a spare account for cookies.
 - In groups you allow, everyone in the group can see the links people post and the files the bot sends.
-- `/update` saves the current downloader versions, installs updates and runs an offline check.
-  If the update or check fails, it automatically tries to restore the saved versions.
+- `/update` first saves the current versions of the downloaders and of every package the update
+  would change, then installs the update and runs an offline check. If that fails, it puts the saved
+  versions back.
 - Treat database backups as private. They contain access grants, follows and download history.
 
 ---

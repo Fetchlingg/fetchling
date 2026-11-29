@@ -16,14 +16,18 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: pip
 
       - name: Install ffmpeg
@@ -33,7 +37,9 @@ jobs:
         run: pip install -r requirements.txt pytest ruff==0.17.6
 
       - name: Run Ruff
-        run: python -m ruff check bot tests tools
+        run: |
+          python -m ruff check bot tests tools
+          python -m ruff format --check bot tests tools
 
       - name: Run tests
         run: python -m pytest -q
