@@ -182,10 +182,7 @@ Fetchling is built on [yt-dlp](https://github.com/yt-dlp/yt-dlp),
 Fetchling itself is [MIT](LICENSE) licensed.
 
 If Fetchling is useful to you, a ⭐ helps other people find it.
-
-<!-- PREVIEW-SLOT: Support line. Turn this on together with DONATE.md and .github/FUNDING.yml once the
-     first real crypto address is in DONATE.md:
-If you'd like to support it, see **[Support Fetchling](DONATE.md)**. -->
+Like it? **[Support Fetchling](DONATE.md)** with a small crypto tip.
 
 > [!NOTE]
 > Only download content you have the right to download, and respect each site's terms and copyright
