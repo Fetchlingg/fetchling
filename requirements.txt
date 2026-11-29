@@ -29,7 +29,7 @@ shazamio==0.9.0
 # Optional conversion workers, lazy imports.
 # Pillow / pillow-heif: image codecs (HEIF input/output); pypdfium2: Apache/BSD PDF rendering, no PyMuPDF.
 Pillow==13.0.0
-pillow-heif==1.8.1
+pillow-heif==1.9.0
 pypdfium2==5.15.2
 
 # Optional speech-to-text (MIT), lazy child-process import; no model download unless WHISPER_MODEL is set.
