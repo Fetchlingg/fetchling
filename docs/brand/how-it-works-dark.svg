@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" role="img"
+     aria-labelledby="t d">
+ <title id="t">How Fetchling works</title>
+ <desc id="d">You send a link to your bot in Telegram. Fetchling, the paper bird, fetches it. The video arrives
+  in your chat, ready to play, with a More button under it.</desc>
+ <rect x="1" y="1" width="878" height="298" rx="28" fill="#12152E" stroke="#262C80" stroke-width="2"/>
+
+ <!-- 1. You send a link (an outgoing Telegram bubble) -->
+ <g>
+  <path d="M60 84 a22 22 0 0 1 22 -22 h186 a22 22 0 0 1 22 22 v40 a22 22 0 0 1 -22 22 h-186 a22 22 0 0 1 -22 -22 z"
+        fill="#4049C9"/>
+  <path d="M290 128 q6 16 18 20 q-20 4 -34 -8 z" fill="#4049C9"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round">
+   <path d="M98 112 l-6 6 a10 10 0 0 1 -14 -14 l10 -10 a10 10 0 0 1 14 0"/>
+   <path d="M100 92 l6 -6 a10 10 0 0 1 14 14 l-10 10 a10 10 0 0 1 -14 0"/>
+  </g>
+  <text x="128" y="115" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="30" font-weight="600" fill="#FFFFFF">youtu.be/…</text>
+  <text x="175" y="270" text-anchor="middle" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="40" font-weight="700"
+        fill="#EEF0FF">Send a link</text>
+ </g>
+
+ <!-- 2. The bird fetches it -->
+ <g fill="none" stroke="#4049C9" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 14">
+  <path d="M318 116 Q336 96 350 100"/>
+  <path d="M530 104 Q562 92 588 110"/>
+ </g>
+ <g transform="translate(330,6) scale(0.42) translate(-22,24)">
+  <polygon fill="#A5B1FF" points="214,250 86,228 130,282 210,290"/>
+  <polygon fill="#262C80" points="210,290 130,282 100,338 206,330"/>
+  <polygon fill="#6271F5" points="300,150 282,212 214,250 206,330 420,290 400,222"/>
+  <polygon fill="#A5B1FF" points="300,150 250,168 214,250 282,212"/>
+  <polygon fill="#4049C9" points="420,290 330,372 206,330"/>
+  <polygon fill="#A5B1FF" points="300,150 360,92 418,140 366,168"/>
+  <polygon fill="#6271F5" points="300,150 366,168 418,140 414,196 400,222"/>
+  <polygon fill="#FFC24B" points="418,140 470,170 416,170"/>
+  <polygon fill="#F29E1F" points="416,170 470,170 414,196"/>
+  <polygon fill="#C7CEFF" points="372,236 200,96 230,196"/>
+  <polygon fill="#4049C9" points="372,236 230,196 250,262"/>
+  <circle cx="378" cy="150" r="11" fill="#12152E"/>
+  <circle cx="374" cy="146" r="3.6" fill="#fff"/>
+ </g>
+
+ <!-- 3. The file arrives (an incoming video with the real "More" button under it) -->
+ <g>
+  <clipPath id="tile"><rect x="600" y="36" width="230" height="136" rx="18"/></clipPath>
+  <g clip-path="url(#tile)">
+   <rect x="600" y="36" width="230" height="136" fill="#262C80"/>
+   <circle cx="782" cy="72" r="16" fill="#C7CEFF"/>
+   <polygon points="600,172 668,104 724,172" fill="#4049C9"/>
+   <polygon points="668,172 760,92 830,150 830,172" fill="#6271F5"/>
+  </g>
+  <circle cx="715" cy="104" r="28" fill="#EEF0FF"/>
+  <polygon points="706,90 706,118 730,104" fill="#262C80"/>
+  <rect x="600" y="182" width="230" height="44" rx="14" fill="#1B1F4A" stroke="#6271F5" stroke-width="2"/>
+  <g stroke="#C7CEFF" stroke-width="4" stroke-linecap="round">
+   <path d="M681 204 h16 M689 196 v16"/>
+  </g>
+  <text x="706" y="213" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="26" font-weight="600" fill="#C7CEFF">More</text>
+  <text x="715" y="270" text-anchor="middle" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="40" font-weight="700"
+        fill="#EEF0FF">Get the file</text>
+ </g>
+</svg>

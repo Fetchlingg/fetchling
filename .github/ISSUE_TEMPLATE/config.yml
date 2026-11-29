@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/Fetchlingg/fetchling/security/advisories/new
     about: Do not open a public issue. Report it privately with "Report a vulnerability".
   - name: Setup help and questions
-    url: https://github.com/Fetchlingg/fetchling#readme
-    about: Read the README first. It covers install, cookies, logs and common errors.
+    url: https://github.com/Fetchlingg/fetchling/blob/main/docs/README.md
+    about: Read the docs first. They cover install, cookies, settings and common errors.

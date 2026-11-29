@@ -205,7 +205,7 @@ class Health:
             if self._cool("pot", POT_COOLDOWN):
                 return [
                     "🛡 The YouTube PO-token helper is not answering. YouTube downloads may fail. "
-                    'Check that bgutil-pot is running (README, "YouTube tips").'
+                    "Check that bgutil-pot is running (/doctor shows its status)."
                 ]
             return []
         plugin = installed_plugin_version()

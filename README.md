@@ -1,259 +1,192 @@
-<p align="center"><img src="docs/brand/fetchling-mark.svg" alt="" width="150"></p>
-<h1 align="center">Fetchling</h1>
+<h1 align="center">
+  <img src="docs/brand/fetchling-mark.svg" alt="" width="88"><br>
+  Fetchling
+</h1>
 
-[![Tests](https://github.com/Fetchlingg/fetchling/actions/workflows/tests.yml/badge.svg)](https://github.com/Fetchlingg/fetchling/actions/workflows/tests.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab.svg)](https://www.python.org)
-[![Powered by yt-dlp](https://img.shields.io/badge/powered%20by-yt--dlp-red.svg)](https://github.com/yt-dlp/yt-dlp)
-[![GitHub stars](https://img.shields.io/github/stars/Fetchlingg/fetchling?style=social)](https://github.com/Fetchlingg/fetchling/stargazers)
+<p align="center"><strong>Send a link. Get the file in Telegram.</strong></p>
 
-**Your own private Telegram bot that downloads videos, music and photos from almost anywhere.**
+<p align="center">
+  Your own self-hosted Telegram bot for videos, music and photos from YouTube, TikTok, Instagram, X,
+  Reddit and <a href="https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md">1000+ more sites</a>.
+  Files up to 2&nbsp;GB. Only you and the people you choose can use it.
+</p>
 
-Send it a link from YouTube, TikTok, Instagram, X, Reddit, SoundCloud, Spotify and
-[1000+ other sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), and it sends the
-file back in Telegram. It runs on your own computer or server, only answers **you**, and you decide who
-else may use it.
+<p align="center">
+  <a href="https://github.com/Fetchlingg/fetchling/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/Fetchlingg/fetchling/tests.yml?branch=main&label=tests" alt="Tests"></a>
+  <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.12%2B-6271F5" alt="Python 3.12+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6271F5" alt="MIT license"></a>
+</p>
 
-- 🎬 **Video & audio**: pick quality, MP3/M4A, whole playlists, clips (`/cut`), chapter splitting
-- 🗣 **Dubbed audio tracks**: pick the language of a YouTube video's dub, or keep every track in one MKV
-- 💬 **Subtitles**: embedded in the video, in the languages you choose
-- 🔗 **Stream links** to play in VLC or mpv without downloading, and **📋 all formats** to pick an exact one
-- 📋 **Bulk**: many links in one message or a `.txt` file; 📦 **unzip** archives you send; `#tags` in captions
-- 👥 **Groups** you allow (only people you granted are served there) and an optional **must-join channel**
-- 🧭 **Simple by default**, with an 🧪 **Advanced** switch in `/settings` (codec, audio language, subtitle languages…)
-- 🖼 **Photos & albums**: Instagram carousels, TikTok slideshows, X and Reddit galleries
-- 🎵 **Music**: song search (`/song`), Spotify / Apple Music / Deezer / Tidal links, lyrics, song recognition
-- 📜 **Speech to text**: transcribe voice notes and videos (Google AI Studio, OpenAI, or offline Whisper)
-- 🌐 **Translate** text and transcripts
-- 🔄 **Convert files**: images, PDFs, audio, video, GIFs, and (optional) Office documents
-- 🔔 **Follow channels**: get new uploads automatically, wait for upcoming live streams
-- 🕘 **History**, instant re-sends from cache, automatic retries and fallbacks
-- 🔒 **Private by default**: `/grant` and `/revoke` access, no payments, no admin feed; logs keep only the site name, never full links
-- 💾 Optional database backups sent to you (`BACKUP_HOURS`)
+<p align="center">
+  <a href="#install"><b>Install</b></a> ·
+  <a href="#what-it-can-do"><b>Features</b></a> ·
+  <a href="docs/README.md"><b>Docs</b></a> ·
+  <a href="docs/faq.md"><b>FAQ</b></a>
+</p>
 
-<!-- Screenshots go here later: put the images in docs/ and add a "## Screenshots" section. -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/how-it-works-dark.svg">
+    <img src="docs/brand/how-it-works-light.svg" width="680" alt="How Fetchling works: send a link to your bot, the paper bird fetches it, and the video arrives in your chat, ready to play, with a More button under it.">
+  </picture>
+</p>
 
-> Only download content you have the right to download. Respect each site's terms and copyright law.
-> You run this bot yourself, so you are responsible for how it is used.
-
----
-
-## What you need (5 minutes)
-
-You need four values. Write them down; you'll paste them into a file called `.env`.
-
-| Value | Where to get it |
-|---|---|
-| `BOT_TOKEN` | In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`, follow the steps, copy the token. Optional: send `/setinline` there too, so the ↗️ Share button and `@yourbot link` in any chat work. |
-| `API_ID` and `API_HASH` | Log in at [my.telegram.org](https://my.telegram.org) → **API development tools** → create an app (any name) → copy `api_id` and `api_hash`. |
-| `OWNER_ID` | Your own numeric Telegram user id. Message [@userinfobot](https://t.me/userinfobot) and copy the number. |
-
-Keep the token and hash secret. Anyone who has them can control your bot.
-
----
+<!-- PREVIEW-SLOT: Demo video. Upload the recording by dragging it into this file in GitHub's web
+     editor; GitHub turns it into a https://github.com/user-attachments/assets/... link that plays
+     inline. Put that link alone on the line below this comment, then delete this comment. -->
 
 ## Install
 
-Pick **one** of the two ways.
+You need a **Windows PC** (the bot runs while it's on) or a **Linux server** (it runs 24/7), plus
+four values from Telegram:
 
-### Option A: Windows (double-click)
+- **`BOT_TOKEN`**: message [@BotFather](https://t.me/BotFather), send `/newbot`, copy the token.
+- **`API_ID`** and **`API_HASH`**: log in at [my.telegram.org](https://my.telegram.org) →
+  **API development tools** → create an app (any name).
+- **`OWNER_ID`**: your own user id. Message [@userinfobot](https://t.me/userinfobot) to see it.
 
-1. Download this project (green **Code** button → **Download ZIP**) and unzip it, for example to `C:\Fetchling`.
-2. Right-click `setup.ps1` → **Run with PowerShell**.
-   It installs Python, ffmpeg, Deno and the YouTube helper, then opens `.env` in Notepad.
-   (If Windows blocks the script, open PowerShell in the folder and run
-   `powershell -ExecutionPolicy Bypass -File setup.ps1`.)
-3. Fill in `BOT_TOKEN`, `API_ID`, `API_HASH` and `OWNER_ID` in Notepad. Save and close.
-4. Double-click `run.bat`. Leave the window open; the bot runs while it is open.
-5. Open your bot in Telegram and send `/start`.
+<details>
+<summary>Why does a bot need <code>API_ID</code> and <code>API_HASH</code>?</summary>
+<br>
 
-### Option B: Linux server (Ubuntu / Debian), runs 24/7
+Normal bots use the Bot API, which limits uploads to 50 MB. Fetchling talks to Telegram directly
+(MTProto), so it can send files up to 2 GB. Keep the token and the hash secret.
+</details>
+
+### Windows
+
+1. **Code** → **Download ZIP**, and unzip it (for example to `C:\Fetchling`).
+2. Right-click `setup.ps1` → **Run with PowerShell**. It installs everything and opens `.env`.
+3. Fill in the four values, save, and close Notepad.
+4. Double-click `run.bat`. The bot runs while that window is open.
+
+### Linux (Ubuntu / Debian)
 
 ```sh
-git clone https://github.com/Fetchlingg/fetchling.git
-cd fetchling
-bash setup.sh          # installs everything and creates .env
-nano .env              # fill in BOT_TOKEN, API_ID, API_HASH, OWNER_ID  (Ctrl+O, Enter, Ctrl+X)
-./run.sh               # test it; press Ctrl+C to stop
-sudo bash install-service.sh   # run it in the background, start on boot
+git clone https://github.com/Fetchlingg/fetchling.git && cd fetchling
+bash setup.sh                  # installs everything and creates .env
+nano .env                      # fill in the four values
+sudo bash install-service.sh   # runs it in the background, starts on boot
 ```
 
-Logs: `journalctl -u fetchling -f`. Restart: `sudo systemctl restart fetchling`.
+**Check that it works:** open your bot, send `/start`, then a video link. A playable video in your
+chat means you're done. More options and help: **[install guide](docs/install.md)**.
 
-Want Office documents (Word/Excel/PowerPoint → PDF etc.)? Use
-`sudo bash install-service.sh --office`. It installs LibreOffice in a locked-down sandbox.
+## What it can do
 
----
+- **Video**: pick a quality, cut a clip, or save just the audio as MP3 or M4A.
+- **Photos**: Instagram carousels, TikTok slideshows, X and Reddit galleries, as albums.
+- **Music**: search songs, send Spotify or Apple Music links, recognise a song.
+- **Languages**: choose a dubbed audio track, embed subtitles in your languages.
+- **Playlists & bulk**: a whole playlist, the tracks you pick, or a list of links.
+- **Following**: new uploads from channels you follow arrive automatically.
+- **Speech to text**: transcribe voice notes and videos, then translate them.
+- **Convert**: images, PDFs, audio, video and GIFs, right in the chat.
+
+<details>
+<summary><b>Every feature</b></summary>
+
+#### Downloading
+- Quality picker with file sizes, MP3 / M4A audio, whole playlists or picked items
+- Clips with `/cut`, splitting a video into tracks by its chapters
+- Many links in one message, or a `.txt` file with one link per line
+- 🌙 **Tonight**: queue a download for the quiet hours
+- Per-site defaults: always video, always audio, or always ask
+- Stream links to play in VLC or mpv without downloading, and a list of every format
+- Instant re-sends of files it already sent, automatic retries and fallbacks
+- Your own cookies for sites that ask you to sign in
+
+#### Photos and music
+- Instagram carousels, TikTok slideshows, X and Reddit galleries
+- Song search (`/song`); Spotify, Apple Music, Deezer and Tidal song links, matched to YouTube
+- Lyrics and song recognition
+
+#### Languages and subtitles
+- Dubbed audio tracks: pick one, or keep up to four in one MKV
+- Subtitles embedded in the video, in the languages you choose
+- Video codec choice (H.264, AV1, VP9)
+
+#### Tools
+- Speech to text with Google AI Studio, OpenAI (or a compatible API), or offline with Whisper
+- Translation of text and transcripts (Google or OpenAI)
+- Convert images, PDFs, audio, video and GIFs; Office documents on Linux (optional)
+- Unzip `.zip`, `.tar` and `.7z` files you send
+- `#tags` next to a link go under the caption and into your history
+
+#### Following
+- Follow channels, playlists and profiles; new uploads arrive automatically
+- Wait for upcoming live streams
+- Send a feed's uploads to a group or channel you manage
+
+#### You stay in control
+- Only you and people you `/grant` (forever, or for a number of days)
+- Groups you allow, and an optional must-join channel
+- Daily limits, file size caps and AI budgets
+- Simple by default, with an 🧪 **Advanced** switch in `/settings`
+- English and Dutch
+- `/doctor`, `/health`, `/update` (with automatic rollback) and optional database backups
+
+</details>
 
 ## Using it
 
-Send the bot a link. Use the buttons to choose video quality or audio. Open ➕ **More** under a file
-for clips, song recognition, stream links and more formats.
+Send a link and the video comes straight back. Open **➕ More** under it for clips, song recognition,
+stream links and other formats. Prefer to choose the quality every time? Switch `/settings` to
+**🎚 Ask**.
 
-- Several links at once: put them in one message, or send a `.txt` file with one link per line (up to
-  `BULK_MAX_LINKS`, default 20).
-- Add `#tags` next to a link (`https://… #holiday`) and they are put under the caption and in your history.
-- Send a `.zip`, `.tar` or `.7z` and tap **📦 Unzip** to get the files inside (up to 50).
-- Want more control? `/settings` → **🧪 Advanced** shows codec (AV1/VP9), preferred audio language and
-  subtitle languages. Videos with dubs show a **🗣 Audio** button in the quality picker.
-
-### Advanced download options
-
-- **Per-site defaults**. After a download, open **More** → **Defaults for …** and choose **Always ask**,
-  **Always video** or **Always audio**. Reset the choice in `/settings` → **Site defaults**.
-- **🌙 Tonight**. On the download card for a single video, tap **Tonight** and pick video or audio.
-  The bot starts queued downloads during `QUIET_HOURS` (default `01-06` in the server's local time).
-  Use `/status` to cancel a queued download. Leave `QUIET_HOURS` empty to disable Tonight.
-- **Follow targets**. In `/following`, tap **Choose a chat** for a feed and reply with a group or
-  channel's `@username` or numeric chat ID. You must be an admin there and the bot must be able to
-  send files. If it loses permission, uploads return to your private chat. Set `FOLLOW_TARGETS` to
-  `granted` (default), `owner`, or `off` to control who can choose a chat.
+<details>
+<summary><b>Commands</b></summary>
+<br>
 
 | Command | What it does |
 |---|---|
-| `/start` | Main menu |
 | `/tools` | All tools: convert, transcribe, translate, find a song, clip… |
-| `/song` | Find and download a song (then send its name) |
+| `/song` | Find and download a song |
 | `/cut` | Download only part of a video |
 | `/transcribe` · `/translate` | Speech to text, translation |
 | `/convert` | Convert a file you send |
 | `/history` | Your recent downloads |
 | `/status` | What's running now, with cancel buttons |
 | `/following` · `/waiting` | Followed channels, upcoming live streams |
-| `/settings` | Language, default quality and more |
-| `/help` | Help topics |
+| `/settings` | Language, default quality, Advanced mode |
 
-### Owner commands (only you see these)
+For you as the owner: `/grant`, `/revoke`, `/users`, `/cookies`, `/doctor`, `/update` and more.
+See **[all commands](docs/commands.md)**.
+</details>
 
-| Command | What it does |
-|---|---|
-| `/grant <user_id>` | Let someone use the bot (forever). `/grant <user_id> 30` = for 30 days. |
-| `/revoke <user_id>` | Take access away |
-| `/users` | Who has access |
-| `/cookies` | Cookie status. Send a cookie file with the caption `/cookies` to add one. |
-| `/admin` | Bot status, active jobs, cookies and counts |
-| `/health` | Failing sites, cookies, disk space and AI budgets |
-| `/doctor` | Check local tools, the PO-token helper, cookies, disk and database access, AI and proxy settings |
-| `/update` | Check downloader updates and restart after a successful upgrade |
-| `/backup` | Send a database backup now |
-| `/logs` | Last log lines |
-| `/uncache <url>` | Forget a cached file |
+## Private by design
 
-When someone without access messages the bot, it replies with their user id, so they can send it to
-you and you can `/grant` them.
+- **Your bot, your rules.** It ignores everyone except you and the people you `/grant`.
+- **Your machine.** Files, history and settings stay on your PC or server. Logs cut every link down
+  to the site name.
+- **No surprises.** People you grant use your cookies, so use a spare account. Backups are off by
+  default. Read exactly what's stored in **[privacy and security](docs/privacy-and-security.md)**.
 
----
+## Docs
 
-## Sites blocking you? Use your own cookies
+[Install](docs/install.md) ·
+[Commands](docs/commands.md) ·
+[Configuration](docs/configuration.md) ·
+[Cookies](docs/cookies.md) ·
+[Privacy and security](docs/privacy-and-security.md) ·
+[Updating](docs/updating.md) ·
+[Troubleshooting](docs/troubleshooting.md) ·
+[FAQ](docs/faq.md) ·
+[Contributing](CONTRIBUTING.md)
 
-Servers in data centers often get "sign in to confirm you're not a bot", "login required" or rate
-limits, especially on YouTube and Instagram. **The fix is your own cookies:**
+## Credits
 
-1. Log in to the site in a **private/incognito** window with a **throwaway account**.
-2. Export cookies with the [Cookie-Editor](https://cookie-editor.com) extension (Netscape or JSON).
-3. Send the file to your bot with the caption `/cookies` (or put it in the `cookies/` folder).
-4. Close the private window **without logging out**.
+Fetchling is built on [yt-dlp](https://github.com/yt-dlp/yt-dlp),
+[gallery-dl](https://github.com/mikf/gallery-dl), [Kurigram](https://github.com/KurimuzonAkuma/pyrogram),
+[FFmpeg](https://ffmpeg.org) and other open-source projects, under their own licenses.
+Fetchling itself is [MIT](LICENSE) licensed.
 
-Full guide: [`cookies/README.txt`](cookies/README.txt). The bot tells you when cookies are probably
-the problem and when they expire.
+If Fetchling is useful to you, a ⭐ helps other people find it.
 
----
+<!-- PREVIEW-SLOT: Support line. Turn this on together with DONATE.md and .github/FUNDING.yml once the
+     first real crypto address is in DONATE.md:
+If you'd like to support it, see **[Support Fetchling](DONATE.md)**. -->
 
-## Optional extras
-
-All settings live in `.env`, and every line is explained in [`.env.example`](.env.example).
-
-- **Speech to text & translation**: set `AI_PROVIDER=google` and an `AI_API_KEY` from
-  [Google AI Studio](https://aistudio.google.com/apikey) (has a free tier), or `AI_PROVIDER=openai` with
-  an OpenAI key. Any OpenAI-compatible API works through `AI_BASE_URL`. Offline alternative:
-  `WHISPER_MODEL=base` (no key, slower).
-- **Limits**: `DAILY_LIMIT`, `MAX_FILESIZE_MB`, `MAX_JOBS_PER_USER`, budgets for the AI features.
-- **Working sticker**. The default is the UtyaDuck duck. Set `WAIT_STICKER_PACK` to another pack's
-  short name to use its first sticker, or set it to `off` to disable the sticker.
-- **Proxies**: `PROXY`, `YOUTUBE_PROXY`, `FALLBACK_PROXY`.
-- **A different IP for each download**: list several proxies in `PROXY_POOL` and each download takes the
-  next one.
-- **Groups**: add the bot to a group and put the group's id in `ALLOWED_GROUPS`. It only answers links from
-  you and people you `/grant`; everyone else is ignored.
-- **Must-join channel**: set `JOIN_CHANNEL=@yourchannel` (the bot must be an admin there). People have to
-  join before they can use the bot.
-- **Backups** (off by default): set `BACKUP_HOURS` to send yourself a copy of the database every N hours, e.g. `48` = every 2 days. The copy includes who has access, follows and download history; tell the people you grant.
-- **cobalt fallback** for stubborn TikTok/Instagram/X posts: [`tools/cobalt/README.md`](tools/cobalt/README.md).
-- **Extra yt-dlp options**: copy `ytdlp.json.example` to `ytdlp.json`.
-
-Restart the bot after editing `.env`.
-
----
-
-## Good to know
-
-- People you `/grant` download with **your** cookies. A heavy user can get your account rate-limited
-  or banned. Use a spare account for cookies.
-- In groups you allow, everyone in the group can see the links people post and the files the bot sends.
-- `/update` first saves the current versions of the downloaders and of every package the update
-  would change, then installs the update and runs an offline check. If that fails, it puts the saved
-  versions back.
-- Treat database backups as private. They contain access grants, follows and download history.
-
----
-
-## Updating
-
-- From Telegram, send `/update` to update yt-dlp, gallery-dl and the YouTube PO-token plugin.
-  After a successful upgrade, the bot waits for running downloads before restarting.
-- Windows: run `update.bat`, then restart `run.bat`.
-- Linux: `git pull && .venv/bin/pip install -U -r requirements.txt && sudo systemctl restart fetchling`
-
-YouTube changes often. If downloads break, update first.
-
----
-
-## Troubleshooting
-
-If the bot replies, the owner can run `/doctor` for a quick setup check.
-
-| Problem | Fix |
-|---|---|
-| Bot doesn't answer | Check the window/logs for an error. Make sure `OWNER_ID` is **your** id, not the bot's. |
-| "Missing required setting" | A value in `.env` is empty. Fill it in and start again. |
-| "Sign in to confirm you're not a bot" | Add your own cookies (see above), or update with `/update`. |
-| "… is a private bot" | You're not the owner. Send the shown user id to the owner. |
-| Big files fail | Telegram's limit is 2 GB. Lower quality or use `/cut`. |
-| Office conversions missing | Linux only: `sudo bash install-service.sh --office`. |
-
-Data the bot stores (all on your machine): `data/bot.db` (people you granted, each person's own
-history and settings, which they can clear; download stats keep only the site name),
-`data/bot.session` (Telegram login, keep secret), `cookies/`, `data/logs/`. People without access are
-not stored. The optional backup (`BACKUP_HOURS`) is a copy of `data/bot.db`.
-
-Running it at home? Links people send can redirect to devices on your network. The bot refuses every
-connection it makes itself (redirects and links found inside pages included) to private, loopback and
-link-local addresses. The only exceptions are the services you set in `.env` (`PROXY`, `COBALT_API_URL`,
-`POT_PROVIDER_URL`, an AI base URL) and the YouTube helper on port 4416, each only on its own port.
-The helper programs it starts (aria2c, ffmpeg) and its browser-imitating HTTP client open their own
-connections, which that check can't see. The Linux service blocks private network ranges for those at the
-system level, but still allows localhost, so don't run other unprotected services on localhost of the bot's
-server. On Windows there is no system-level block: only `/grant` people you trust.
-
----
-
-## For developers
-
-```sh
-python -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
-.venv/bin/python -m pytest -q
-```
-
-The code lives in `bot/` (Telegram handlers in `bot/tg/`). Translations: `bot/locales/`
-(`python tools/i18n_extract.py --check`). See [`CONTRIBUTING.md`](CONTRIBUTING.md) for pull requests
-and [`SECURITY.md`](SECURITY.md) for private security reports.
-
-## Star history
-
-[![Star History Chart](https://api.star-history.com/svg?repos=Fetchlingg/fetchling&type=Date)](https://star-history.com/#Fetchlingg/fetchling&Date)
-
-## License
-
-[MIT](LICENSE). Fetchling uses [yt-dlp](https://github.com/yt-dlp/yt-dlp),
-[gallery-dl](https://github.com/mikf/gallery-dl), [Kurigram](https://github.com/KurimuzonAkuma/pyrogram)
-and other open-source projects under their own licenses.
+> [!NOTE]
+> Only download content you have the right to download, and respect each site's terms and copyright
+> law. You run this bot yourself, so you are responsible for how it is used.

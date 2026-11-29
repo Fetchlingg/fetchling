@@ -28,7 +28,7 @@ def guard_url(url: str, *, allow_loopback: bool = False) -> None:
     A host that cannot be resolved is refused (fail closed).
     NOTE: this is defense-in-depth only. It does not stop yt-dlp's own redirects or page-embedded URLs that
     resolve internally, and DNS rebinding can race it. The systemd unit's IPAddressDeny list is the
-    authoritative control (see README, 'Network isolation')."""
+    authoritative control (see docs/privacy-and-security.md, 'Running it at home')."""
     try:
         parts = urlparse(url)
     except ValueError:
