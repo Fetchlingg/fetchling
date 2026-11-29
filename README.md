@@ -1,11 +1,11 @@
 <p align="center"><img src="docs/brand/fetchling-mark.svg" alt="" width="150"></p>
 <h1 align="center">Fetchling</h1>
 
-[![Tests](https://github.com/YOUR_GITHUB_NAME/fetchling/actions/workflows/tests.yml/badge.svg)](https://github.com/YOUR_GITHUB_NAME/fetchling/actions/workflows/tests.yml)
+[![Tests](https://github.com/Fetchlingg/fetchling/actions/workflows/tests.yml/badge.svg)](https://github.com/Fetchlingg/fetchling/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab.svg)](https://www.python.org)
 [![Powered by yt-dlp](https://img.shields.io/badge/powered%20by-yt--dlp-red.svg)](https://github.com/yt-dlp/yt-dlp)
-[![GitHub stars](https://img.shields.io/github/stars/YOUR_GITHUB_NAME/fetchling?style=social)](https://github.com/YOUR_GITHUB_NAME/fetchling/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/Fetchlingg/fetchling?style=social)](https://github.com/Fetchlingg/fetchling/stargazers)
 
 **Your own private Telegram bot that downloads videos, music and photos from almost anywhere.**
 
@@ -70,7 +70,7 @@ Pick **one** of the two ways.
 ### Option B: Linux server (Ubuntu / Debian), runs 24/7
 
 ```sh
-git clone https://github.com/YOUR_GITHUB_NAME/fetchling.git   # use this repository's address
+git clone https://github.com/Fetchlingg/fetchling.git
 cd fetchling
 bash setup.sh          # installs everything and creates .env
 nano .env              # fill in BOT_TOKEN, API_ID, API_HASH, OWNER_ID  (Ctrl+O, Enter, Ctrl+X)
@@ -250,7 +250,7 @@ and [`SECURITY.md`](SECURITY.md) for private security reports.
 
 ## Star history
 
-[![Star History Chart](https://api.star-history.com/svg?repos=YOUR_GITHUB_NAME/fetchling&type=Date)](https://star-history.com/#YOUR_GITHUB_NAME/fetchling&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=Fetchlingg/fetchling&type=Date)](https://star-history.com/#Fetchlingg/fetchling&Date)
 
 ## License
 
