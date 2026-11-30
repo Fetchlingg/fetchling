@@ -47,7 +47,7 @@ jobs:
             set -e
             id -un
             ffmpeg -hide_banner -version | head -1
-            aria2c --version | head -1
+            if command -v aria2c; then echo "aria2c must not be in the image"; exit 1; fi
             (command -v 7z || command -v 7zz)
             /app/bin/deno --version | head -1
             /app/bin/bgutil-pot --version

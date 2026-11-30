@@ -24,9 +24,11 @@ RUN set -eu; \
 
 FROM python:3.13-slim-trixie
 
-# ffmpeg: merging and converting; aria2: faster downloads; 7zip: unzipping .7z and .rar files.
+# ffmpeg: merging and converting; 7zip: unzipping .7z and .rar files.
+# No aria2c on purpose: it would follow redirects into your local network, which a container can't block
+# (the bot's own downloader checks every address).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates ffmpeg aria2 7zip \
+ && apt-get install -y --no-install-recommends ca-certificates ffmpeg 7zip \
  && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --create-home --uid 1000 --shell /usr/sbin/nologin fetchling \

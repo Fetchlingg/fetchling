@@ -66,6 +66,7 @@ Send the cookie file to your bot with the caption `/cookies`, as described in
   same time.
 - **Not in the Docker version:** Office document conversion (Word, Excel, PowerPoint → PDF), which
   needs the [Linux service](install.md#2b-linux-server-ubuntu--debian) install.
-- **Home networks:** the bot itself refuses links that lead into your local network, but Docker
-  doesn't block the helper programs at the system level the way the Linux service does. Only
+- **Home networks:** the bot itself refuses links that lead into your local network. For that reason
+  the image leaves out aria2c (the optional faster downloader), so `USE_ARIA2C` has no effect in
+  Docker. ffmpeg isn't blocked at the system level the way the Linux service blocks it, so only
   `/grant` people you trust. See [Privacy and security](privacy-and-security.md#running-it-at-home).
