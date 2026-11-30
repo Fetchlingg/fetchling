@@ -69,6 +69,19 @@ nano .env                      # fill in the four values
 sudo bash install-service.sh   # runs it in the background, starts on boot
 ```
 
+<details>
+<summary>Or let an AI assistant install it</summary>
+<br>
+
+Paste this into an AI coding assistant that can run commands (for example Claude Code or Codex):
+
+```text
+Install Fetchling for me: https://github.com/Fetchlingg/fetchling
+Clone it and follow its AGENTS.md step by step. Ask me where the bot should run,
+and never ask me to paste passwords or tokens into this chat.
+```
+</details>
+
 **Check that it works:** open your bot, send `/start`, then a video link. A playable video in your
 chat means you're done. More options and help: **[install guide](docs/install.md)**.
 Prefer Docker? See the **[Docker guide](docs/docker.md)**.

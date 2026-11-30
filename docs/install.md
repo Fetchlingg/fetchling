@@ -5,6 +5,20 @@
 Fetchling runs on your own Windows PC or on a Linux server. A PC works while it is switched on; a
 small Linux server (Ubuntu or Debian) runs it 24/7.
 
+## Prefer an AI assistant?
+
+If you use an AI coding assistant that can run commands on your computer (for example Claude Code or
+Codex), paste this to it and let it run commands:
+
+```text
+Install Fetchling for me: https://github.com/Fetchlingg/fetchling
+Clone it and follow its AGENTS.md step by step. Ask me where the bot should run,
+and never ask me to paste passwords or tokens into this chat.
+```
+
+It asks whether the bot should run on this computer, on a server you already use, or on a new server,
+and it never needs your passwords in the chat. You still create the bot in Telegram yourself (step 1).
+
 ## 1. Get four values from Telegram
 
 You'll paste these into a file called `.env`.
