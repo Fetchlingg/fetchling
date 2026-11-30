@@ -73,6 +73,10 @@ Install the service with `sudo bash install-service.sh --office`. It installs Li
 locked-down sandbox. This is Linux only.
 </details>
 
+## 2c. Docker
+
+Prefer containers? See **[Run Fetchling with Docker](docker.md)**.
+
 ## 3. Check that it works
 
 Open your bot in Telegram, send `/start`, then send a video link. **A playable video in your chat

@@ -41,7 +41,7 @@ addresses. The only exceptions are the services you set in `.env` (`PROXY`, `COB
 The helper programs it starts (aria2c, ffmpeg) and its browser-imitating HTTP client open their own
 connections, which that check can't see. The Linux service blocks private network ranges for those
 at the system level, but still allows localhost, so don't run other unprotected services on the
-bot's server's localhost. On Windows there is no system-level block: only `/grant` people you trust.
+bot's server's localhost. On Windows and in Docker there is no system-level block: only `/grant` people you trust.
 
 ## Updates
 

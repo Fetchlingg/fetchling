@@ -74,8 +74,7 @@ one in `/settings`.
 <summary><b>Is there a Docker image?</b></summary>
 <br>
 
-Not yet. Docker support is planned once Fetchling has been stable for a while. For now, use the
-Windows or Linux setup scripts.
+Yes. Build and run it with Docker Compose, see **[Run Fetchling with Docker](docker.md)**.
 </details>
 
 <details>

@@ -4,6 +4,7 @@
 <p align="center"><a href="../README.md">← Back to the project page</a></p>
 
 - 🚀 **[Install](install.md)**: Windows or Linux, the four Telegram values, and checking that it works
+- 🐳 **[Docker](docker.md)**: Run it in one container with Docker Compose
 - 💬 **[Using Fetchling](commands.md)**: Quick and Ask mode, every command, owner commands, Tonight, following
 - ⚙️ **[Configuration](configuration.md)**: Speech to text, limits, proxies, groups, stickers, backups
 - 🍪 **[Cookies](cookies.md)**: What to do when YouTube or Instagram asks you to sign in

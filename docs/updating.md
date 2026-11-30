@@ -13,3 +13,4 @@ YouTube and other sites change often. If downloads break, update first.
   ```sh
   git pull && .venv/bin/pip install -U -r requirements.txt && sudo systemctl restart fetchling
   ```
+- **Docker**: `git pull && docker compose up -d --build` (see [Docker](docker.md)).

@@ -1,0 +1,79 @@
+name: docker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "docker-compose.yml"
+      - "tools/docker-entrypoint.sh"
+      - "requirements.txt"
+      - "bot/**"
+      - ".github/workflows/docker.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "docker-compose.yml"
+      - "tools/docker-entrypoint.sh"
+      - "requirements.txt"
+      - "bot/**"
+      - ".github/workflows/docker.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the image
+        run: docker build -t fetchling:ci .
+
+      - name: Check the bundled programs
+        run: |
+          docker run --rm --entrypoint sh fetchling:ci -c '
+            set -e
+            id -un
+            ffmpeg -hide_banner -version | head -1
+            aria2c --version | head -1
+            (command -v 7z || command -v 7zz)
+            /app/bin/deno --version | head -1
+            /app/bin/bgutil-pot --version
+            python -m yt_dlp --version
+          '
+
+      - name: Check that the YouTube helper answers
+        run: |
+          docker run --rm --entrypoint sh fetchling:ci -c '
+            /app/bin/bgutil-pot server --host 127.0.0.1 --port 4416 >/tmp/pot.log 2>&1 &
+            for i in $(seq 30); do
+              python -c "import urllib.request as u; print(u.urlopen(\"http://127.0.0.1:4416/ping\", timeout=2).read().decode())" && exit 0
+              sleep 1
+            done
+            cat /tmp/pot.log; exit 1
+          '
+
+      - name: Check that a missing .env gives a clear message
+        run: |
+          set +e
+          out=$(docker run --rm fetchling:ci 2>&1)
+          code=$?
+          echo "$out"
+          [ "$code" -ne 0 ] && echo "$out" | grep -q "Fetchling:"
+
+      - name: Run the tests inside the image
+        run: |
+          docker run --rm -v "$PWD/tests:/app/tests:ro" --entrypoint sh fetchling:ci -c \
+            'pip install -q pytest && python -m pytest -q -p no:cacheprovider tests'

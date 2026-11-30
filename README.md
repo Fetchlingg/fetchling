@@ -71,6 +71,7 @@ sudo bash install-service.sh   # runs it in the background, starts on boot
 
 **Check that it works:** open your bot, send `/start`, then a video link. A playable video in your
 chat means you're done. More options and help: **[install guide](docs/install.md)**.
+Prefer Docker? See the **[Docker guide](docs/docker.md)**.
 
 ## What it can do
 

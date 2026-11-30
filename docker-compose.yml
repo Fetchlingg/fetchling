@@ -1,0 +1,29 @@
+# Fetchling with Docker. Setup: copy .env.example to .env, fill in the four values, then
+#   docker compose up -d --build
+# Full guide: docs/docker.md
+services:
+  fetchling:
+    build: .
+    image: fetchling:local
+    container_name: fetchling
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      BOT_HOME: /data
+    volumes:
+      - fetchling-data:/data
+    init: true
+    # A restart waits for running downloads (RESTART_WAIT_SECONDS, default 300).
+    stop_grace_period: 330s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  fetchling-data:

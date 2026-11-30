@@ -1,0 +1,27 @@
+# Secrets and per-instance state never go into the image.
+.env
+*.env
+!.env.example
+data/
+fetchling-data/
+downloads/
+cookies/*
+!cookies/README.txt
+*.session
+*.session-journal
+ytdlp.json
+
+# Not needed to run the bot.
+.git/
+.github/
+.venv/
+bin/
+docs/
+tests/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.exe
+*.bat
+*.ps1
