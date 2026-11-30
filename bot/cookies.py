@@ -58,10 +58,6 @@ class Cookie:
         )
 
 
-def _clean(s: str) -> str:
-    return s.replace("\t", " ").replace("\r", "").replace("\n", "")
-
-
 def _to_int(v) -> int | None:
     try:
         if isinstance(v, bool):
@@ -83,6 +79,12 @@ def _truthy(v: str) -> bool | None:
 def _make_cookie(
     domain: str, sub: bool | None, path: str, secure: bool, expires: int, name: str, value: str, http_only: bool
 ) -> Cookie | None:
+    # Netscape fields must fit on one tab-separated row and encode as UTF-8.
+    if any(
+        not isinstance(field, str) or re.search(r"[\t\r\n\ud800-\udfff]", field)
+        for field in (domain, path, name, value)
+    ):
+        return None
     domain = domain.strip()
     if domain.startswith(HTTPONLY):
         domain = domain[len(HTTPONLY) :]
@@ -96,7 +98,7 @@ def _make_cookie(
         domain = "." + domain
     elif not sub and domain.startswith("."):
         domain = domain.lstrip(".")
-    return Cookie(domain, sub, path or "/", secure, max(expires, 0), _clean(name), _clean(value), http_only)
+    return Cookie(domain, sub, path or "/", secure, max(expires, 0), name, value, http_only)
 
 
 # ----------------------------------------------------------------------------- parsers
@@ -118,12 +120,12 @@ def parse_netscape(text: str) -> list[Cookie]:
             parts = line.split(None, 6)
         if len(parts) == 6:  # empty value
             parts.append("")
-        if len(parts) < 7:
+        if len(parts) != 7:
             continue
-        domain, flag, path, secure, expiry, name, value = (p.strip() for p in parts[:7])
+        domain, flag, path, secure, expiry, name, value = (p.strip() for p in parts)
         sub = _truthy(flag)
         sec = _truthy(secure)
-        exp = _to_int(expiry)
+        exp = _to_int(expiry) if expiry else 0
         if sub is None or sec is None or exp is None or not path.startswith("/"):
             continue
         c = _make_cookie(domain, sub, path, sec, exp, name, value, http_only)
@@ -142,11 +144,9 @@ def parse_json(text: str) -> list[Cookie]:
     for item in data:
         if not isinstance(item, dict):
             continue
-        domain = item.get("domain") or item.get("host") or ""
-        name = item.get("name")
-        value = item.get("value", "")
-        if not isinstance(domain, str) or not isinstance(name, str):
-            continue
+        domain = item.get("domain", "")
+        if domain == "":
+            domain = item.get("host", "")
         host_only = item.get("hostOnly")
         sub: bool | None
         if host_only is True:
@@ -162,11 +162,11 @@ def parse_json(text: str) -> list[Cookie]:
         c = _make_cookie(
             domain,
             sub,
-            item.get("path") or "/",
+            item.get("path", "/"),
             bool(item.get("secure")),
             exp,
-            name,
-            str(value if value is not None else ""),
+            item.get("name"),
+            item.get("value", ""),
             bool(item.get("httpOnly")),
         )
         if c:
@@ -216,12 +216,16 @@ class CookieManager:
         try:
             with os.scandir(self.cookies_dir) as it:
                 for e in it:
-                    if not e.is_file():
-                        continue
                     low = e.name.lower()
                     if not (low.endswith(".txt") or low.endswith(".json")) or low.startswith("readme"):
                         continue
-                    st = e.stat()
+                    try:
+                        if not e.is_file():
+                            continue
+                        st = e.stat()
+                    except OSError:
+                        log.warning("cookie file %s ignored: could not inspect file", e.name)
+                        continue
                     items.append((e.name, st.st_mtime_ns, st.st_size))
         except FileNotFoundError:
             pass
@@ -236,24 +240,28 @@ class CookieManager:
             if sig == self._sig and (self.merged_path.exists() or not self._count):
                 return False
             by_file: dict[str, list[Cookie]] = {}
+            merged: dict[tuple[str, str, str], str] = {}
             # oldest first so that newer files win on duplicates
             for name, _mt, _sz in sorted(sig, key=lambda t: (t[1], t[0])):
                 try:
-                    cookies = parse_any((self.cookies_dir / name).read_bytes())
-                except Exception as e:  # noqa: BLE001 - never break a job because of a bad cookie file
-                    log.warning("cookie file %s ignored: %s", name, e)
+                    with (self.cookies_dir / name).open("rb") as source:
+                        data = source.read(MAX_UPLOAD_BYTES + 1)
+                    if len(data) > MAX_UPLOAD_BYTES:
+                        log.warning("cookie file %s ignored: file is too large", name)
+                        continue
+                    cookies = parse_any(data)
+                    lines_by_key = {c.key(): c.line() for c in cookies}
+                except Exception:  # noqa: BLE001 - never break a job because of a bad cookie file
+                    log.warning("cookie file %s ignored: could not read or parse cookies", name)
                     continue
                 if cookies:
                     by_file[name] = cookies
+                    merged.update(lines_by_key)
                 else:
                     log.warning("cookie file %s contains no usable cookies", name)
-            merged: dict[tuple, Cookie] = {}
-            for cookies in by_file.values():
-                for c in cookies:
-                    merged[c.key()] = c
             if merged:
                 lines = [HEADER, "# Generated by Fetchling, do not edit", ""]
-                lines += [c.line() for c in merged.values()]
+                lines.extend(merged.values())
                 tmp = self.merged_path.with_suffix(".tmp")
                 tmp.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
                 os.replace(tmp, self.merged_path)
