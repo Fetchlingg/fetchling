@@ -272,6 +272,8 @@ class Ctx:
         self._tags = {k: v for k, v in self._tags.items() if now - v[0] < 1800}
         if tags:
             self._tags[(user_id, url)] = (now, list(tags))
+        else:  # the same link sent again without #tags: its old tags no longer apply
+            self._tags.pop((user_id, url), None)
 
     def tags_for(self, user_id: int, url: str) -> list[str]:
         hit = self._tags.get((user_id, url))

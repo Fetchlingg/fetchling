@@ -163,6 +163,26 @@ def test_tags_go_under_caption():
     assert pipe._tagged(NS(user=NS(id=2), url="u"), "Title") == "Title"
 
 
+def test_resending_a_link_without_tags_forgets_old_tags(tmp_path):
+    from unittest.mock import AsyncMock
+
+    from conftest import URL, setup
+
+    from bot.tg.util import normalize_url
+
+    async def go():
+        ctx, flow, user = setup(tmp_path)
+        flow.process_url = AsyncMock()
+        await flow.handle_text_urls(user, user.id, URL + " #test", None)
+        assert ctx.tags_for(user.id, normalize_url(URL)) == ["test"]
+        await flow.handle_text_urls(user, user.id, URL, None)
+        assert ctx.tags_for(user.id, normalize_url(URL)) == []
+        await flow.handle_text_urls(user, user.id, URL + " #new", None)
+        assert ctx.tags_for(user.id, normalize_url(URL)) == ["new"]
+
+    asyncio.run(go())
+
+
 # ---------------------------------------------------------------- mandatory channel join
 
 
