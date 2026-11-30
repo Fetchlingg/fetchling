@@ -42,6 +42,10 @@ from bot.tg.translations import CALLBACK_RE, card_kb, register_translations
 from bot.translate_guard import BreakerOpen, Guard
 from bot.ui_state import Pending
 
+# The rollover tests jump ahead a day and expect the same month, so they start mid-month
+# instead of today (which fails on the last day of a month).
+MID_MONTH = 1_768_046_400.0  # 2026-01-10 12:00 UTC
+
 
 async def environment(tmp_path):
     cfg, db, now = config(), Database(), [time.time()]
@@ -157,6 +161,7 @@ def test_translation_reservation_races(tmp_path, kind):
 def test_translation_rollover_refund_cooldown_lease_and_breaker(tmp_path):
     async def go():
         cfg, db, now, guard = await environment(tmp_path)
+        now[0] = MID_MONTH
         try:
             rid = await guard.reserve(1, 10)
             await guard.settle(rid)

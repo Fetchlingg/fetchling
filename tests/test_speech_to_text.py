@@ -49,6 +49,11 @@ def config():
     )
 
 
+# The rollover tests jump ahead a day and expect the same month, so they start mid-month
+# instead of today (which fails on the last day of a month).
+MID_MONTH = 1_768_046_400.0  # 2026-01-10 12:00 UTC
+
+
 async def environment(tmp_path):
     cfg, db, now = config(), Database(), [time.time()]
     await db.connect(tmp_path / "stt.sqlite")
@@ -165,6 +170,7 @@ def test_refund_cooldown_idempotence_and_fraction_rounding(tmp_path):
 def test_day_rollover_month_budget_restart_and_crash_leases(tmp_path):
     async def go():
         cfg, db, now, guard, alert = await environment(tmp_path)
+        now[0] = MID_MONTH
         cfg.stt_global_monthly_minutes = 1
         try:
             rid = await guard.reserve(1, 60)
