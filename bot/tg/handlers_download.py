@@ -168,6 +168,7 @@ class DownloadFlow:
         self.nav = Navigation(self)
         self.translations = Translations(self)
         self.scheduled = ScheduledDownloads(self.pipe, ctx)
+        self._taps: set[tuple] = set()  # button presses still being fetched (a double tap sends once)
 
     # ---- URL processing ------------------------------------------------------------------
     async def process_url(
@@ -603,7 +604,14 @@ class DownloadFlow:
         if is_card:
             await ctx.delete(chat_id, msg.id)
         choice = self.card_choice(user, sess, kind=kind, height=height, audio_fmt=audio_fmt, mkv=mkv)
-        await self.pipe.request(Req(user, chat_id, sess.url, choice, reply_to, sess.info))
+        tap = (user.id, chat_id, msg.id, choice.token())
+        if tap in self._taps:  # the same button again while the first press is still running
+            return
+        self._taps.add(tap)
+        try:
+            await self.pipe.request(Req(user, chat_id, sess.url, choice, reply_to, sess.info))
+        finally:
+            self._taps.discard(tap)
 
     def card_choice(self, user, sess, *, kind, height=None, audio_fmt=None, mkv=False):
         choice = self.pipe.make_choice(user, kind=kind, height=height, audio_fmt=audio_fmt)

@@ -183,6 +183,40 @@ def test_resending_a_link_without_tags_forgets_old_tags(tmp_path):
     asyncio.run(go())
 
 
+def test_double_tap_on_the_same_quality_sends_once(tmp_path):
+    from conftest import URL, setup
+
+    from bot.tg.pipeline_types import Session
+
+    async def go():
+        ctx, flow, user = setup(tmp_path)
+        started, release = asyncio.Event(), asyncio.Event()
+        calls = []
+
+        async def slow_request(req):
+            calls.append(req.choice.token())
+            started.set()
+            await release.wait()
+            return True
+
+        flow.pipe.request = slow_request
+        sess = Session(user.id, URL, None)
+        msg = NS(id=7, chat=NS(id=user.id))
+        first = asyncio.create_task(flow.start_choice(user, sess, msg, kind="video", height=720))
+        await started.wait()
+        again = asyncio.create_task(flow.start_choice(user, sess, msg, kind="video", height=720))
+        other = asyncio.create_task(flow.start_choice(user, sess, msg, kind="video", height=480))
+        for _ in range(5):
+            await asyncio.sleep(0)
+        release.set()
+        await asyncio.gather(first, again, other)
+        assert len(calls) == 2 and calls[0] != calls[1]  # the second 720 tap was ignored
+        await flow.start_choice(user, sess, msg, kind="video", height=720)  # a later tap works again
+        assert len(calls) == 3
+
+    asyncio.run(go())
+
+
 # ---------------------------------------------------------------- mandatory channel join
 
 
