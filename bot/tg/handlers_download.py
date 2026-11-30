@@ -180,7 +180,9 @@ class DownloadFlow:
         *,
         extra_args: str = "",
         section: str = "",
+        tags: list[str] | None = None,
     ) -> None:
+        """`tags`: the #tags written next to this link (None when the link did not come from a message)."""
         ctx = self.ctx
         if access_lost(ctx, user):  # private bot: only the owner and granted users (the gate stops the rest)
             return
@@ -228,9 +230,9 @@ class DownloadFlow:
         if default == "ask" or (
             not default and user.settings.mode == "ask" and not section and not extra_args and not music
         ):
-            await self.ask_card(user, chat_id, norm, reply_to)
+            await self.ask_card(user, chat_id, norm, reply_to, tags=tags)
             return
-        await self.pipe.request(Req(user, chat_id, norm, choice, reply_to, None, extra_opts))
+        await self.pipe.request(Req(user, chat_id, norm, choice, reply_to, None, extra_opts, tags=tags))
 
     async def handle_text_urls(self, user: UserCtx, chat_id: int, text: str, reply_to: int | None) -> None:
         from ..tags import split_tags
@@ -247,7 +249,7 @@ class DownloadFlow:
             if rest.startswith("-"):
                 extra_args = rest
         for url in urls:
-            await self.process_url(user, chat_id, url, reply_to, extra_args=extra_args)
+            await self.process_url(user, chat_id, url, reply_to, extra_args=extra_args, tags=list(tags))
 
     async def cut_reply(
         self, user: UserCtx, chat_id: int, cut: tuple[str, str, int], text: str, reply_to: int | None
@@ -350,7 +352,9 @@ class DownloadFlow:
         audio_cached = {f: bool(found[len(choices) + j]) for j, f in enumerate(audio_keys)}
         return options, audio_cached
 
-    async def ask_card(self, user: UserCtx, chat_id: int, url: str, reply_to: int | None) -> None:
+    async def ask_card(
+        self, user: UserCtx, chat_id: int, url: str, reply_to: int | None, *, tags: list[str] | None = None
+    ) -> None:
         ctx, pipe = self.ctx, self.pipe
         req = Req(user, chat_id, url, pipe.make_choice(user), reply_to)
         if access_lost(ctx, user):
@@ -374,7 +378,7 @@ class DownloadFlow:
                     raise
                 # no video: maybe a photo post. Nothing to choose there, so just send it.
                 await ctx.delete(chat_id, status_id)
-                await pipe.request(Req(user, chat_id, url, pipe.make_choice(user), reply_to))
+                await pipe.request(Req(user, chat_id, url, pipe.make_choice(user), reply_to, tags=tags))
                 return
             if info.is_live:
                 await pipe.offer_live(req, info)
@@ -388,7 +392,7 @@ class DownloadFlow:
                 await pipe.show_playlist_card(req, info)
                 return
             options, audio_cached = await self.quality_options(user, info)
-            sid = ctx.sessions.put(Session(user.id, url, info, extra=CARD_SESSION))
+            sid = ctx.sessions.put(Session(user.id, url, info, extra=CARD_SESSION, tags=tags))
             markup = kb.quality_kb(
                 sid,
                 options,
@@ -609,7 +613,7 @@ class DownloadFlow:
             return
         self._taps.add(tap)
         try:
-            await self.pipe.request(Req(user, chat_id, sess.url, choice, reply_to, sess.info))
+            await self.pipe.request(Req(user, chat_id, sess.url, choice, reply_to, sess.info, tags=sess.tags))
         finally:
             self._taps.discard(tap)
 
@@ -658,7 +662,8 @@ class DownloadFlow:
         else:
             await q.answer()
             return
-        if await self.scheduled.enqueue(Req(user, pick.chat_id, sess.url, choice, pick.reply_to), pick=sid):
+        req = Req(user, pick.chat_id, sess.url, choice, pick.reply_to, tags=sess.tags)
+        if await self.scheduled.enqueue(req, pick=sid):
             await q.answer(_("🌙 Queued for quiet hours. See /status to cancel."), show_alert=True)
             await self.ctx.delete(msg.chat.id, msg.id)
         else:

@@ -54,7 +54,7 @@ class ScheduledDownloads:
     async def enqueue(self, req, pick=None):
         if not self.hours or access_lost(self.ctx, req.user) or req.choice.extra or req.extra_opts:
             return False
-        tags = self.ctx.tags_for(req.user.id, req.url)
+        tags = req.tags if req.tags is not None else self.ctx.tags_for(req.user.id, req.url)
         return await self.ctx.db.scheduled_add(
             req.user.id, req.chat_id, req.url, req.choice.token(), req.reply_to, tags, pick=pick
         )

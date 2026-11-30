@@ -28,6 +28,7 @@ class Session:
     kind: str = "video"  # what the delivered file is: "video" | "audio" (for the Clip button)
     transcript: dict | None = None  # cleaned cues, bounded by the caption fetch size/session TTL
     alang: str = ""  # audio track picked in the quality grid ("" = original)
+    tags: list[str] | None = None  # #tags of the message that opened this card (None = not from a message)
 
 
 @dataclass

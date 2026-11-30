@@ -217,6 +217,24 @@ def test_double_tap_on_the_same_quality_sends_once(tmp_path):
     asyncio.run(go())
 
 
+def test_each_message_keeps_its_own_tags(tmp_path):
+    """A download still running must not pick up the #tags of a later message with the same link."""
+    from unittest.mock import AsyncMock
+
+    from conftest import URL, setup
+
+    async def go():
+        ctx, flow, user = setup(tmp_path)
+        seen = []
+        flow.pipe.request = AsyncMock(side_effect=lambda req: seen.append(req.tags))
+        await flow.handle_text_urls(user, -100, URL + " #public", None)
+        await flow.handle_text_urls(user, user.id, URL + " #private", None)
+        await flow.handle_text_urls(user, user.id, URL, None)
+        assert seen == [["public"], ["private"], []]
+
+    asyncio.run(go())
+
+
 # ---------------------------------------------------------------- mandatory channel join
 
 
