@@ -24,6 +24,12 @@ docker compose up -d --build   # builds the image and starts the bot in the back
 
 The first build takes a few minutes. The bot starts again on its own after a crash or a reboot.
 
+> [!NOTE]
+> **On a Mac or a Windows PC** the bot only runs while Docker Desktop is open and the computer is
+> awake. To bring it back after a restart, turn on **Settings → General → Start Docker Desktop when you
+> sign in**. Both Apple silicon and Intel Macs work; Docker Desktop needs one of the three newest macOS
+> versions and 4 GB of RAM. On an older Mac, a small Linux server is the easier choice.
+
 **Check that it works:** send `/start` to your bot, then a video link. A playable video in your
 chat means you're done.
 

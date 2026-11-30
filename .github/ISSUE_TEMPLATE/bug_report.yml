@@ -6,7 +6,8 @@ body:
     attributes:
       value: |
         Thanks for the report. Please fill in as much as you can.
-        Remove tokens, cookies and personal links before you post.
+        Remove tokens, cookies, personal links, user IDs, your bot's username, server addresses and
+        folder paths before you post.
 
   - type: input
     id: version
@@ -38,6 +39,7 @@ body:
         - Windows (setup.ps1 + run.bat)
         - Linux (setup.sh, run.sh)
         - Linux service (install-service.sh)
+        - Docker
         - Something else
     validations:
       required: true
@@ -67,7 +69,7 @@ body:
     id: logs
     attributes:
       label: Log lines from /logs
-      description: Include the relevant lines or the /doctor result. Remove tokens, cookies and personal links first.
+      description: Include the relevant lines or the /doctor result. Remove tokens, cookies, personal links, user IDs, your bot's username, server addresses and folder paths first.
       render: text
       placeholder: |
         2026-11-28 12:00:00 INFO ...
@@ -80,5 +82,5 @@ body:
     attributes:
       label: Secrets
       options:
-        - label: I removed tokens, cookies and personal links
+        - label: I removed tokens, cookies, personal links, IDs and addresses
           required: true
