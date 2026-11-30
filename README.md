@@ -80,6 +80,10 @@ Install Fetchling for me: https://github.com/Fetchlingg/fetchling
 Clone it and follow its AGENTS.md step by step. Ask me where the bot should run,
 and never ask me to paste passwords or tokens into this chat.
 ```
+
+It works on your own computer or right on your server (start the assistant there and paste the same
+text). Some assistants refuse full permissions when logged in as `root`; then approve its commands as
+they come.
 </details>
 
 **Check that it works:** open your bot, send `/start`, then a video link. A playable video in your

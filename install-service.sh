@@ -4,13 +4,16 @@
 #   sudo bash install-service.sh --office     # also the optional sandboxed Office (LibreOffice) converter
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
-USER_NAME="${SUDO_USER:-$USER}"
+# The bot runs as the bot folder's owner; for a folder owned by root, as the user who ran sudo.
+USER_NAME="$(stat -c %U "$DIR")"
+if [ "$USER_NAME" = "root" ]; then USER_NAME="${SUDO_USER:-root}"; fi
 OFFICE=0
 [ "${1:-}" = "--office" ] && OFFICE=1
 
 if [ "$(id -u)" -ne 0 ]; then echo "Run with sudo: sudo bash install-service.sh"; exit 1; fi
 if [ "$USER_NAME" = "root" ]; then
-  echo "Warning: the bot will run as root. A normal user account is safer (run setup.sh and this script from that user with sudo)."
+  echo "Warning: the bot will run as root. A normal user account is safer: put the bot folder in that"
+  echo "user's home, run setup.sh as that user, then run this script again."
 fi
 [ -x "$DIR/.venv/bin/python" ] || { echo "No .venv found. Run: bash setup.sh"; exit 1; }
 [ -f "$DIR/.env" ] || { echo "No .env found. Copy .env.example to .env and fill it in first."; exit 1; }

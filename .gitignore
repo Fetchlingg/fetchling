@@ -12,6 +12,7 @@ cookies/*
 ytdlp.json
 # environments / binaries / build output
 .venv/
+.python/
 bin/
 __pycache__/
 *.pyc

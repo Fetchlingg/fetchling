@@ -19,6 +19,10 @@ and never ask me to paste passwords or tokens into this chat.
 It asks whether the bot should run on this computer, on a server you already use, or on a new server,
 and it never needs your passwords in the chat. You still create the bot in Telegram yourself (step 1).
 
+You can also start the assistant on the server itself and paste the same text; it then installs the
+bot right there. Some assistants refuse full permissions when logged in as `root`; then approve its
+commands as they come.
+
 ## 1. Get four values from Telegram
 
 You'll paste these into a file called `.env`.

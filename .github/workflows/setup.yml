@@ -1,0 +1,72 @@
+name: setup
+
+# Runs setup.sh on fresh Ubuntu and Debian, the way a new server would: once as root
+# (no sudo installed) and once as a normal user, then checks that the bot starts far enough
+# to complain about the empty .env.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "setup.sh"
+      - "install-service.sh"
+      - "requirements.txt"
+      - ".github/workflows/setup.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "setup.sh"
+      - "install-service.sh"
+      - "requirements.txt"
+      - ".github/workflows/setup.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    name: setup.sh (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:24.04", "debian:12", "debian:13"]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Copy the bot to a root folder and a user folder
+        run: |
+          cp -a "$GITHUB_WORKSPACE" /root/fetchling
+          useradd -m -s /bin/bash fetchling
+          cp -a "$GITHUB_WORKSPACE" /home/fetchling/fetchling
+          chown -R fetchling: /home/fetchling/fetchling
+
+      - name: setup.sh as root (installs the packages)
+        run: bash /root/fetchling/setup.sh
+
+      - name: setup.sh as a normal user (packages already there)
+        run: |
+          cd /home/fetchling/fetchling
+          runuser -u fetchling -- bash setup.sh | tee /tmp/user.log
+          grep -q "System packages already installed, skipping" /tmp/user.log
+
+      - name: Check both installs
+        run: |
+          for d in /root/fetchling /home/fetchling/fetchling; do
+            echo "== $d"
+            "$d/.venv/bin/python" -c 'import sys; assert sys.version_info >= (3, 12), sys.version; print(sys.version)'
+            "$d/.venv/bin/python" -m pip --version
+            "$d/.venv/bin/python" -c 'import bot, yt_dlp, pyrogram'
+            test -x "$d/bin/deno" && "$d/bin/deno" --version | head -1
+            test -f "$d/.env"
+            test "$(stat -c %a "$d/.env")" = 600
+            out="$(cd "$d" && timeout 60 .venv/bin/python -m bot 2>&1 || true)"
+            echo "$out" | tail -5
+            echo "$out" | grep -q "Missing required setting"
+          done
+          test "$(stat -c %U /home/fetchling/fetchling/.venv)" = fetchling
+          bash -n /root/fetchling/install-service.sh

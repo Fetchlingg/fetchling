@@ -15,6 +15,7 @@ ytdlp.json
 .git/
 .github/
 .venv/
+.python/
 bin/
 docs/
 tests/
