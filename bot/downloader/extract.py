@@ -156,6 +156,17 @@ class ExtractMixin:
                         info = ydl.extract_info(url, download=False)
                     if not info:
                         raise UserFacingError("not_found", "extractor returned no info")
+                    if (
+                        x_status_id(url)
+                        and info.get("_type") not in ("playlist", "multi_video")
+                        and not info.get("is_live")
+                        and info.get("live_status") not in ("is_live", "is_upcoming")
+                        and not any(
+                            f.get("url") and (f.get("vcodec"), f.get("acodec")) != ("none", "none")
+                            for f in info.get("formats", (info,)) or ()
+                        )
+                    ):
+                        raise UserFacingError("not_found", "No video could be found in this tweet")
                     provider_stats.record("yt-dlp", "lookup", True)
                     # A single preview/partial playlist cannot prove an Instagram /p/ carousel is complete.
                     # Only the optional provider is asked; a complete picker uses the normal album job path.

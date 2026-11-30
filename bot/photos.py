@@ -5,7 +5,7 @@ yt-dlp only does video/audio, so a photo post fails there ("Unsupported URL", "N
 videos mixed into the album) as files in the job folder, to be sent as a Telegram album.
 
 Sources, in order:
-  * X: the fxtwitter API (works without a login, also for sensitive posts);
+  * X: fxtwitter and vxtwitter (work without a login, also for sensitive posts), then gallery-dl;
   * Reddit: the post's own JSON (with the bot's Reddit cookies + a browser TLS fingerprint, like yt-dlp);
   * Instagram without Instagram cookies: an embed-fixer mirror (whole carousel), else the public embed page
     (first image only);
@@ -208,6 +208,10 @@ def instagram_embed_items(html: str) -> tuple[str, list[tuple[str, str]]]:
 class IncompleteAlbum(OSError):
     """An item in a discovered album could not be downloaded."""
 
+    def __init__(self, message: str, album: Album | None = None) -> None:
+        super().__init__(message)
+        self.album = album
+
 
 def _dir_bytes(folder: Path) -> int:
     total = 0
@@ -360,9 +364,14 @@ class PhotoFetcher:
             r.close()
 
     def _download_all(
-        self, sess: Any, items: list[tuple[str, str]], job_dir: Path, max_bytes: int, cancel: threading.Event
-    ) -> list[tuple[Path, str]]:
-        out = []
+        self,
+        sess: Any,
+        album: Album,
+        items: list[tuple[str, str]],
+        job_dir: Path,
+        max_bytes: int,
+        cancel: threading.Event,
+    ) -> Album:
         left = self.job_cap_bytes - _dir_bytes(job_dir)  # the whole job folder counts, earlier tries included
         for i, (u, kind) in enumerate(items[:MAX_ITEMS], 1):
             if cancel.is_set():
@@ -378,12 +387,12 @@ class PhotoFetcher:
                 raise
             except Exception as e:  # noqa: BLE001
                 log.info("photos: could not fetch item %d (%s): %s", i, u[:100], str(e)[:160])
-                raise IncompleteAlbum(f"could not fetch item {i}") from e
+                raise IncompleteAlbum(f"could not fetch item {i}", album) from e
             if p is None:
-                raise IncompleteAlbum(f"could not fetch item {i}")
+                raise IncompleteAlbum(f"could not fetch item {i}", album)
             left -= p.stat().st_size
-            out.append((p, kind_of(p) or kind))
-        return out
+            album.items.append((p, kind_of(p) or kind))
+        return album
 
     # -- sources
     def _from_x(self, url: str, job_dir: Path, max_bytes: int, cancel: threading.Event) -> Album | None:
@@ -402,11 +411,8 @@ class PhotoFetcher:
                 continue
             provider_stats.record(urlparse(api).hostname, "lookup", bool(items), started)
             if items:
-                return Album(
-                    f"photos:x:{tid}",
-                    title or f"X post {tid}",
-                    self._download_all(sess, items, job_dir, max_bytes, cancel),
-                )
+                album = Album(f"photos:x:{tid}", title or f"X post {tid}")
+                return self._download_all(sess, album, items, job_dir, max_bytes, cancel)
         return None
 
     def _from_reddit(self, url: str, job_dir: Path, max_bytes: int, cancel: threading.Event) -> Album | None:
@@ -449,11 +455,8 @@ class PhotoFetcher:
         title, items = reddit_items(post)
         if not items:
             return None
-        return Album(
-            f"photos:reddit:{pid}",
-            title or f"Reddit post {pid}",
-            self._download_all(self._session(), items, job_dir, max_bytes, cancel),
-        )  # media: no cookies
+        album = Album(f"photos:reddit:{pid}", title or f"Reddit post {pid}")
+        return self._download_all(self._session(), album, items, job_dir, max_bytes, cancel)  # media: no cookies
 
     def _from_instagram_embed(self, url: str, job_dir: Path, max_bytes: int, cancel: threading.Event) -> Album | None:
         m = re.search(r"/(?:p|reel|reels|tv)/([A-Za-z0-9_-]{5,40})", urlparse(url).path)
@@ -468,23 +471,16 @@ class PhotoFetcher:
         title, items = instagram_embed_items(r.text)
         if not items:
             return None
-        return Album(
-            f"photos:instagram:{m.group(1)}",
-            title or "Instagram post",
-            self._download_all(sess, items, job_dir, max_bytes, cancel),
-            complete=False,
-        )
+        album = Album(f"photos:instagram:{m.group(1)}", title or "Instagram post", complete=False)
+        return self._download_all(sess, album, items, job_dir, max_bytes, cancel)
 
     def _from_instagram_mirror(self, url: str, job_dir: Path, max_bytes: int, cancel: threading.Event) -> Album | None:
         found = mirrors.instagram_album(url)
         if not found:
             return None
         code, title, items = found
-        return Album(
-            f"photos:instagram:{code}",
-            title or "Instagram post",
-            self._download_all(self._session(), items[:MAX_ITEMS], job_dir, max_bytes, cancel),
-        )
+        album = Album(f"photos:instagram:{code}", title or "Instagram post")
+        return self._download_all(self._session(), album, items, job_dir, max_bytes, cancel)
 
     def _from_gallery_dl(self, url: str, job_dir: Path, max_bytes: int, cancel: threading.Event) -> Album | None:
         out_dir = job_dir / "g"
@@ -646,10 +642,13 @@ class PhotoFetcher:
                 sources += [self._from_cobalt, self._from_instagram_embed]
             else:
                 sources.append(self._from_cobalt)
+        if site == "x" and self.use_mirrors:
+            sources.append(self._from_gallery_dl)
         incomplete = False
+        partial = None
         fallback_error = None
         for src in sources:
-            if incomplete and src != self._from_cobalt:
+            if incomplete and src == self._from_instagram_embed:
                 continue  # never downgrade an incomplete carousel to a single preview
             started = time.monotonic()
             if cancel.is_set():
@@ -665,6 +664,16 @@ class PhotoFetcher:
                 if src != self._from_cobalt:
                     provider_stats.record(src.__name__.removeprefix("_from_"), "lookup", False, started)
                 incomplete = True
+                # Instagram carousels still require a complete album after a failed item.
+                if (
+                    partial is None
+                    and site != "instagram"
+                    and isinstance(e, IncompleteAlbum)
+                    and e.album
+                    and e.album.items
+                ):
+                    partial = src, e.album
+                    e.album.complete = False
                 continue
             except UserFacingError as e:
                 if src != self._from_cobalt:
@@ -683,19 +692,23 @@ class PhotoFetcher:
             if album and not album.complete and self.cobalt and site == "instagram":
                 continue  # configured full-carousel provider failed: never deliver a silent first-image result
             if album and album.items:
-                ready = []
-                for p, k in album.items:  # one at a time, checking the disk cap after each
-                    ready.append(self._telegram_ready(p, k, job_dir))
-                    if self.job_cap_bytes and _dir_bytes(job_dir) > self.job_cap_bytes:
-                        raise UserFacingError("too_large", "album is over the disk cap")
-                album.items = ready
-                if src != self._from_cobalt:
-                    provider_stats.record(src.__name__.removeprefix("_from_"), "file", True)
-                log.info("photos: %d item(s) from %s via %s", len(album.items), url, src.__name__)
-                return album
-        if fallback_error is not None:
-            raise fallback_error
-        return None
+                break
+        else:
+            if partial is None:
+                if fallback_error is not None:
+                    raise fallback_error
+                return None
+            src, album = partial
+        ready = []
+        for p, k in album.items:  # one at a time, checking the disk cap after each
+            ready.append(self._telegram_ready(p, k, job_dir))
+            if self.job_cap_bytes and _dir_bytes(job_dir) > self.job_cap_bytes:
+                raise UserFacingError("too_large", "album is over the disk cap")
+        album.items = ready
+        if src != self._from_cobalt:
+            provider_stats.record(src.__name__.removeprefix("_from_"), "file", True)
+        log.info("photos: %d item(s) from %s via %s", len(album.items), url, src.__name__)
+        return album
 
     def _telegram_ready(self, path: Path, kind: str, job_dir: Path | None = None) -> tuple[Path, str]:
         """webp / heic / avif -> JPEG (Telegram shows those badly or not at all as photos)."""
