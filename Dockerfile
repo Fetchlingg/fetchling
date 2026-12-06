@@ -22,7 +22,7 @@ RUN set -eu; \
     echo "$sum  /bgutil-pot" | sha256sum -c -; \
     chmod 0755 /bgutil-pot
 
-FROM python:3.13-slim-trixie
+FROM python:3.15-slim-trixie
 
 # ffmpeg: merging and converting; 7zip: unzipping .7z and .rar files.
 # No aria2c on purpose: it would follow redirects into your local network, which a container can't block
