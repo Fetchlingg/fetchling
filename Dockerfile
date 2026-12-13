@@ -2,7 +2,7 @@
 # Use it with docker compose, see docs/docker.md.
 
 # Deno, the JavaScript runtime yt-dlp needs for YouTube (official image, binary only).
-FROM denoland/deno:bin-2.9.8 AS deno
+FROM denoland/deno:bin-2.9.9 AS deno
 
 # The YouTube PO token helper, checked against its published checksum.
 FROM debian:trixie-slim AS pot
